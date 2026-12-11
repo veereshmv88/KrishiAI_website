@@ -21,6 +21,14 @@ import { weatherRouter } from './modules/weather/weather.routes';
 import { copilotRouter } from './modules/ai/copilot.routes';
 import { documentsRouter } from './modules/documents/documents.routes';
 import { adminRouter, supportRouter, reportsRouter } from './modules/admin/admin.routes';
+import {
+  demandsRouter,
+  cartRouter,
+  communityRouter,
+  logisticsRouter,
+  kycRouter,
+  traceabilityRouter,
+} from './modules/saas/saas.routes';
 
 export function createApp() {
   const app = express();
@@ -73,6 +81,12 @@ export function createApp() {
   app.use('/api/v1/reports', reportsRouter);
   app.use('/api/v1/support', supportRouter);
   app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/demands', demandsRouter);
+  app.use('/api/v1/cart', cartRouter);
+  app.use('/api/v1/community', communityRouter);
+  app.use('/api/v1/logistics', logisticsRouter);
+  app.use('/api/v1/kyc', kycRouter);
+  app.use('/api/v1/traceability', traceabilityRouter);
 
   app.use(errorHandler);
   return app;

@@ -64,7 +64,7 @@ function speak(txt) {
 
 async function loadFarmerData() {
   if (!state.user) return;
-  const [farmsRes, cropsRes, calRes, prodRes, reqRes, ordRes, expRes, incRes, mktRes, wxRes, convRes, notifRes, tktRes] = await Promise.all([
+  const [farmsRes, cropsRes, calRes, prodRes, reqRes, ordRes, expRes, incRes, mktRes, wxRes, convRes, notifRes, tktRes, demRes] = await Promise.all([
     apiRequest('/farms').catch(() => ({ farms: [] })),
     apiRequest('/crops').catch(() => ({ crops: [] })),
     apiRequest('/crops/calendar').catch(() => ({ activities: [] })),
@@ -78,6 +78,7 @@ async function loadFarmerData() {
     apiRequest('/conversations').catch(() => ({ conversations: [] })),
     apiRequest('/notifications').catch(() => ({ notifications: [] })),
     apiRequest('/support/tickets').catch(() => ({ tickets: [] })),
+    apiRequest('/demands').catch(() => ({ demands: [] })),
   ]);
   state.farms = farmsRes.farms || [];
   state.crops = cropsRes.crops || [];
@@ -93,6 +94,7 @@ async function loadFarmerData() {
   state.conversations = convRes.conversations || [];
   state.notifications = notifRes.notifications || [];
   state.tickets = tktRes.tickets || [];
+  state.demands = demRes.demands || [];
   render();
 }
 
@@ -330,6 +332,29 @@ function renderViewBody() {
     return renderGeminiMandiSection({ state, districts: DISTRICTS, b, esc });
   }
 
+  if (v === 'weather') {
+    const w = state.weather;
+    return `
+      <div class="card">
+        <h3>${b('Live Weather, 7-Day Forecast & Spray Safety', 'ಲೈವ್ ಹವಾಮಾನ ಮತ್ತು ಸಿಂಪರಣೆ ಸಲಹೆ')}</h3>
+        ${w?.current ? `
+          <p class="mono"><strong>${w.current.tempC}°C</strong> • ${esc(w.current.summary)} • Humidity ${w.current.humidityPct}% • Wind ${w.current.windKmh} km/h</p>
+          <div class="alert alert-warn" style="margin:10px 0">${esc(w.sprayAdvisory?.reason || '')}</div>
+          <p><strong>${b('Tomorrow Advisory:', 'ನಾಳೆಯ ಸಲಹೆ:')}</strong> ${esc(w.tomorrowCropAdvisory || '')}</p>
+        ` : `<p class="muted">${b('Connect central backend for live district weather & 7-day forecast.', 'ಲೈವ್ ಹವಾಮಾನಕ್ಕಾಗಿ ಕೇಂದ್ರ ಬ್ಯಾಕೆಂಡ್ ಸಂಪರ್ಕಿಸಿ.')}</p>`}
+      </div>
+    `;
+  }
+
+  if (v === 'demands') {
+    return `
+      <div class="card">
+        <h3>${b('Open Buyer Crop Demands (Reverse Marketplace)', 'ಖರೀದಿದಾರರ ಬೇಡಿಕೆಗಳು')}</h3>
+        ${(state.demands || []).map((d) => `<div style="padding:10px 0;border-bottom:1px solid var(--border)"><strong>${esc(d.cropName)}</strong> — ${d.quantityQtl} qtl @ max ₹${d.maxPricePerQtl}/qtl (${esc(d.district)})</div>`).join('') || `<p class="muted">${b('No open buyer demands loaded yet.', 'ಇನ್ನೂ ಬೇಡಿಕೆಗಳಿಲ್ಲ.')}</p>`}
+      </div>
+    `;
+  }
+
   if (v === 'copilot') {
     return `
       <div class="card">
@@ -364,6 +389,8 @@ function render() {
     ['crops', 'wheat', b('Crops & Calendar', 'ಬೆಳೆಗಳು & ಕ್ಯಾಲೆಂಡರ್')],
     ['marketplace', 'store', b('Sell Crops', 'ಬೆಳೆ ಮಾರಾಟ')],
     ['mandi', 'trending-up', b('Live Mandi Prices', 'ಲೈವ್ ಮಂಡಿ ದರ')],
+    ['weather', 'cloud-sun', b('Weather & Spray', 'ಹವಾಮಾನ')],
+    ['demands', 'megaphone', b('Buyer Demands', 'ಬೇಡಿಕೆಗಳು')],
     ['orders', 'shopping-bag', b('Requests & Orders', 'ಬೇಡಿಕೆ & ಆರ್ಡರ್')],
     ['finance', 'wallet', b('Expenses & Profit', 'ಖರ್ಚು & ಲಾಭ')],
     ['messages', 'message-circle', b('Messages', 'ಸಂದೇಶಗಳು')],

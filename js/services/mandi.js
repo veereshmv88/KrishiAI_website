@@ -1,4 +1,4 @@
-import { loadConfig } from '../config.js';
+import { loadConfig, resolveDefaultBackendUrl } from '../config.js';
 import { KARNATAKA_DISTRICTS, KARNATAKA_CROPS, haversineKm } from '../data/karnataka.js';
 
 const MANDI_CACHE_KEY = 'krishiai_gemini_mandi_cache_v1';
@@ -12,8 +12,14 @@ try {
 }
 
 export function getBackendApiBaseUrl() {
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname || '';
+    if (h.endsWith('.web.app') || h.endsWith('.firebaseapp.com')) {
+      return '/api/v1';
+    }
+  }
   const cfg = loadConfig();
-  const configured = (cfg.backendApiUrl || localStorage.getItem('krishiai_api_url') || 'http://localhost:4000/api/v1').trim();
+  const configured = (cfg.backendApiUrl || localStorage.getItem('krishiai_api_url') || resolveDefaultBackendUrl()).trim();
   return configured.replace(/\/+$/, '');
 }
 

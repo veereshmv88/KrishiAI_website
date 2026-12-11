@@ -7,6 +7,7 @@ import {
   resolveNearestMandi,
   clearGeminiMandiCache,
 } from '../src/modules/market-prices/market.routes';
+import { setInMemoryAiFlags } from '../src/modules/ai/copilot.routes';
 
 const app = createApp();
 
@@ -311,5 +312,173 @@ describe('Gemini-Powered Live Mandi Price Intelligence', () => {
     expect(res.status).toBe(502);
     expect(res.body.verificationStatus).toBe('search_failed');
     expect(res.body.priceRecords).toEqual([]);
+  });
+});
+
+describe('Full KrishiAI SaaS Features — Weather, OCR, Quality Grader, Kill Switches & Swagger', () => {
+  const originalFetch = globalThis.fetch;
+  const originalKey = env.geminiApiKey;
+
+  beforeEach(() => {
+    env.geminiApiKey = originalKey || 'test-backend-gemini-key';
+    setInMemoryAiFlags({
+      copilotEnabled: true,
+      leafScannerEnabled: true,
+      ocrScannerEnabled: true,
+      qualityGraderEnabled: true,
+      mandiGeminiEnabled: true,
+      translationEnabled: true,
+      voiceAssistantEnabled: true,
+    });
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    env.geminiApiKey = originalKey;
+    vi.restoreAllMocks();
+  });
+
+  it('GET /api/openapi.json documents reverse marketplace, logistics, KYC, auth & AI scanner routes', async () => {
+    const res = await request(app).get('/api/openapi.json');
+    expect(res.status).toBe(200);
+    for (const p of [
+      '/auth/forgot-password',
+      '/auth/agent-callback',
+      '/auth/device-login',
+      '/demands',
+      '/cart',
+      '/community',
+      '/logistics/transport',
+      '/logistics/osm-nearby',
+      '/traceability/{id}',
+      '/kyc',
+      '/ai/copilot/ocr-scan',
+      '/ai/copilot/quality-grade',
+      '/admin/feature-flags',
+    ]) {
+      expect(res.body.paths[p]).toBeDefined();
+    }
+  });
+
+  it('GET /api/v1/ai/copilot/feature-flags returns kill switch configuration & blocks paused modules', async () => {
+    const res1 = await request(app).get('/api/v1/ai/copilot/feature-flags');
+    expect(res1.status).toBe(200);
+    expect(res1.body.flags.ocrScannerEnabled).toBe(true);
+
+    setInMemoryAiFlags({ ocrScannerEnabled: false });
+    const blocked = await request(app).post('/api/v1/ai/copilot/ocr-scan').send({
+      docKind: 'pesticide_label',
+      imageDataUrl: 'data:image/jpeg;base64,AAAA12345678901234567890',
+    });
+    expect(blocked.status).toBe(503);
+    expect(blocked.body.error).toContain('Administrator');
+  });
+
+  it('POST /api/v1/ai/copilot/ocr-scan & quality-grade return structured Zod-safe JSON from Gemini', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                docKind: 'pesticide_label',
+                productOrSupplier: 'Neem Oil Extract',
+                activeIngredient: 'Azadirachtin 1500 ppm',
+                dosageText: 'Dosage not found — read the printed label carefully or ask RSK',
+                totalAmount: null,
+                detectedText: 'NEEM OIL 1500 PPM',
+                safetyWarnings: ['Keep out of reach of children'],
+                summary: 'Neem biopesticide bottle detected.',
+              }),
+            }],
+          },
+        }],
+      }),
+    }) as unknown as typeof fetch;
+
+    const ocr = await request(app).post('/api/v1/ai/copilot/ocr-scan').send({
+      docKind: 'pesticide_label',
+      imageDataUrl: 'data:image/jpeg;base64,AAAA12345678901234567890',
+      lang: 'en',
+    });
+    expect(ocr.status).toBe(200);
+    expect(ocr.body.productOrSupplier).toBe('Neem Oil Extract');
+    expect(ocr.body.dosageText).toContain('Dosage not found');
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                gradeEstimate: 'Grade A',
+                visualScore: 88,
+                defectsObserved: [],
+                sortingAdvice: 'Clean uniform bolls visible.',
+                summary: 'Visual appearance aligns with Grade A lot.',
+              }),
+            }],
+          },
+        }],
+      }),
+    }) as unknown as typeof fetch;
+
+    const qg = await request(app).post('/api/v1/ai/copilot/quality-grade').send({
+      cropName: 'Cotton',
+      imageDataUrl: 'data:image/jpeg;base64,AAAA12345678901234567890',
+    });
+    expect(qg.status).toBe(200);
+    expect(qg.body.gradeEstimate).toBe('Grade A');
+    expect(qg.body.preliminary).toBe(true);
+  });
+
+  it('GET /api/v1/weather returns past 7d, 24h hourly, 7-day forecast, spray advisory & soil moisture', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => {
+        const today = new Date();
+        const fmt = (offset: number) => {
+          const d = new Date(today);
+          d.setDate(d.getDate() + offset);
+          return d.toISOString().slice(0, 10);
+        };
+        const dailyDates = [-3, -2, -1, 0, 1, 2, 3].map(fmt);
+        return {
+          current: { temperature_2m: 28.4, relative_humidity_2m: 58, rain: 0, wind_speed_10m: 9.2 },
+          hourly: {
+            time: [`${fmt(0)}T06:00`, `${fmt(0)}T09:00`, `${fmt(0)}T12:00`],
+            temperature_2m: [22, 26, 29],
+            relative_humidity_2m: [72, 60, 52],
+            precipitation_probability: [10, 15, 20],
+            wind_speed_10m: [6, 8, 10],
+            soil_moisture_0_to_7cm: [0.24, 0.23, 0.22],
+            soil_temperature_6cm: [21.5, 23.0, 25.4],
+          },
+          daily: {
+            time: dailyDates,
+            temperature_2m_max: dailyDates.map(() => 31),
+            temperature_2m_min: dailyDates.map(() => 19),
+            precipitation_sum: dailyDates.map(() => 0.4),
+            wind_speed_10m_max: dailyDates.map(() => 12),
+            et0_fao_evapotranspiration: dailyDates.map(() => 4.2),
+            shortwave_radiation_sum: dailyDates.map(() => 18.5),
+          },
+        };
+      },
+    }) as unknown as typeof fetch;
+
+    const wx = await request(app).get('/api/v1/weather?district=belagavi');
+    expect(wx.status).toBe(200);
+    expect(wx.body.live).toBe(true);
+    expect(wx.body.weather.district).toBe('belagavi');
+    expect(wx.body.weather.sprayAdvisory.safeToSprayNow).toBe(true);
+    expect(wx.body.weather.past7Days.length).toBeGreaterThan(0);
+    expect(wx.body.weather.forecast7Days.length).toBeGreaterThan(0);
+    expect(wx.body.weather.current.soilMoisture0to7cm).toBe(0.24);
   });
 });

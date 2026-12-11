@@ -1,6 +1,6 @@
 import { KARNATAKA_DISTRICTS, getDistrictById } from '../data/karnataka.js';
 import { b, t, getLang, setLang } from '../i18n.js';
-import { updateDocItem, setSessionUser } from '../services/db.js';
+import { updateDocItem, setSessionUser, registerDeviceQuickLock } from '../services/db.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,6 +65,17 @@ export function renderProfileView(ctx) {
 
         <div class="card" style="margin-top:16px">
           <div class="card-header">
+            <h3 class="card-title">${b('Quick Unlock: Mobile + Pattern / Biometric', 'ತ್ವರಿತ ಲಾಗಿನ್: ಮೊಬೈಲ್ + ಪ್ಯಾಟರ್ನ್ / ಬಯೋಮೆಟ್ರಿಕ್')}</h3>
+          </div>
+          <p class="muted" style="margin-bottom:10px">${b('Set a 4+ node pattern PIN or device WebAuthn biometric passkey linked to your mobile number for quick passwordless unlock on this browser.', 'ತ್ವರಿತ ಲಾಗಿನ್‌ಗಾಗಿ ನಿಮ್ಮ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಗೆ ಪ್ಯಾಟರ್ನ್ ಅಥವಾ ಬಯೋಮೆಟ್ರಿಕ್ ಲಾಕ್ ಸೇರಿಸಿ.')}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-setup-pattern-lock">${b('Configure Pattern PIN', 'ಪ್ಯಾಟರ್ನ್ ಪಿನ್ ಸೇರಿಸಿ')}</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-setup-webauthn">${b('Register Biometric / Passkey', 'ಬಯೋಮೆಟ್ರಿಕ್ ಸೇರಿಸಿ')}</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="card-header">
             <h3 class="card-title">${b('Account Plan (Subscription-Ready)', 'ಖಾತೆಯ ಸ್ಥಿತಿ')}</h3>
             <span class="badge badge-green">${b('Active — Free Access', 'ಸಕ್ರಿಯ — ಉಚಿತ ಬಳಕೆ')}</span>
           </div>
@@ -119,6 +130,59 @@ export function bindProfileEvents(root, ctx) {
     toggleContrast();
     refresh();
   });
+
+  root.querySelector('#btn-setup-pattern-lock')?.addEventListener('click', () => {
+    const seq = [];
+    ctx.openModal(b('Set Pattern PIN (Tap 4+ Dots)', 'ಪ್ಯಾಟರ್ನ್ ಪಿನ್ ರಚಿಸಿ (ಕನಿಷ್ಠ 4 ಚುಕ್ಕೆಗಳು)'), `
+      <p class="muted">${b(`Mobile: ${user.phone || 'Not set'}`, `ಮೊಬೈಲ್: ${user.phone || 'ಇಲ್ಲ'}`)}</p>
+      <div class="pattern-pad" id="setup-pattern-pad">
+        ${[1,2,3,4,5,6,7,8,9].map((n) => `<button type="button" class="pattern-node" data-node="${n}">${n}</button>`).join('')}
+      </div>
+      <div class="muted mono" id="setup-pattern-seq" style="text-align:center;margin-bottom:10px">Selected: —</div>
+      <button type="button" class="btn btn-primary btn-block" id="btn-save-pattern">${b('Save Pattern Quick Lock', 'ಪ್ಯಾಟರ್ನ್ ಉಳಿಸಿ')}</button>
+    `, (modalEl) => {
+      modalEl.querySelectorAll('.pattern-node').forEach((nd) => {
+        nd.addEventListener('click', () => {
+          if (!seq.includes(nd.dataset.node)) {
+            seq.push(nd.dataset.node);
+            nd.classList.add('selected');
+            modalEl.querySelector('#setup-pattern-seq').textContent = `Selected: ${seq.join('-')}`;
+          }
+        });
+      });
+      modalEl.querySelector('#btn-save-pattern').addEventListener('click', async () => {
+        if (seq.length < 4) return toast(b('Tap at least 4 nodes.', 'ಕನಿಷ್ಠ 4 ಚುಕ್ಕೆಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.'), 'warn');
+        try {
+          await registerDeviceQuickLock(user, { type: 'pattern', secret: seq.join('-') });
+          ctx.closeModal();
+          toast(b('Pattern Quick Lock enabled for your mobile number!', 'ಪ್ಯಾಟರ್ನ್ ಲಾಕ್ ಸಕ್ರಿಯಗೊಂಡಿದೆ!'));
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+  });
+
+  root.querySelector('#btn-setup-webauthn')?.addEventListener('click', async () => {
+    if (!window.PublicKeyCredential) {
+      return toast(b('WebAuthn Biometric Passkey is not supported by this browser. Use Pattern PIN instead.', 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಬಯೋಮೆಟ್ರಿಕ್ ಲಭ್ಯವಿಲ್ಲ — ಪ್ಯಾಟರ್ನ್ ಪಿನ್ ಬಳಸಿ.'), 'warn');
+    }
+    try {
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: 'KrishiAI Platform' },
+          user: { id: new TextEncoder().encode(user.uid), name: user.email || user.phone, displayName: user.name },
+          pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+          authenticatorSelection: { userVerification: 'preferred' },
+          timeout: 60000,
+        },
+      });
+      await registerDeviceQuickLock(user, { type: 'webauthn', secret: cred.id, credentialId: cred.id });
+      toast(b('Device Biometric Passkey registered!', 'ಬಯೋಮೆಟ್ರಿಕ್ ಪಾಸ್‌ಕೀ ನೋಂದಾಯಿಸಲಾಗಿದೆ!'));
+    } catch (err) {
+      toast(`Biometric setup skipped/unavailable: ${err.message}. You can use Pattern PIN instead.`, 'warn');
+    }
+  });
 }
 
 export function renderNotificationsView(ctx) {
@@ -170,7 +234,7 @@ export function renderLegalView() {
       <h4>1. ${b('Phone Privacy & Safety', 'ಫೋನ್ ಸಂಖ್ಯೆ ಗೌಪ್ಯತೆ')}</h4>
       <p class="muted" style="margin-bottom:14px">${b('Farmer and buyer mobile numbers are masked across marketplace and chat screens until a farmer explicitly accepts an order request.', 'ರೈತರು ಖರೀದಿ ಬೇಡಿಕೆಯನ್ನು ಸ್ವೀಕರಿಸುವವರೆಗೆ ರೈತ ಮತ್ತು ಖರೀದಿದಾರರ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಗಳನ್ನು ಮರೆಮಾಡಲಾಗುತ್ತದೆ.')}</p>
       <h4>2. ${b('Real Market Data & Responsible AI', 'ನೈಜ ಮಾರುಕಟ್ಟೆ ದರ ಮತ್ತು ಜವಾಬ್ದಾರಿಯುತ AI')}</h4>
-      <p class="muted" style="margin-bottom:14px">${b('APMC prices are retrieved from official data.gov.in Agmarknet APIs without fabrication. AI Crop Doctor and AI Assistant outputs are preliminary guidance only and never a confirmed medical/agronomic diagnosis.', 'APMC ದರಗಳನ್ನು data.gov.in ನಿಂದ ಮಾತ್ರ ತೋರಿಸಲಾಗುತ್ತದೆ. AI ಸಲಹೆಗಳು ಪ್ರಾಥಮಿಕ ಮಾರ್ಗದರ್ಶನ ಮಾತ್ರ.')}</p>
+      <p class="muted" style="margin-bottom:14px">${b('APMC prices are retrieved via our central backend Gemini Google Search grounding service with source links and zero fabrication. AI Crop Doctor, OCR Scanner, and Quality Grader outputs are preliminary guidance only.', 'APMC ದರಗಳನ್ನು Gemini Google Search ಮೂಲಕ ಮೂಲ ಲಿಂಕ್‌ಗಳೊಂದಿಗೆ ತೋರಿಸಲಾಗುತ್ತದೆ. AI ಸಲಹೆಗಳು ಪ್ರಾಥಮಿಕ ಮಾರ್ಗದರ್ಶನ ಮಾತ್ರ.')}</p>
       <h4>3. ${b('Payment Prototype Policy', 'ಪಾವತಿ ಪ್ರೋಟೋಟೈಪ್ ನೀತಿ')}</h4>
       <p class="muted">${b('The checkout experience is a demonstration prototype. No real money is transferred, and real card numbers, CVV, UPI PINs, or banking passwords are never collected or stored.', 'ಪಾವತಿ ಪರದೆಯು ಕೇವಲ ಪ್ರೋಟೋಟೈಪ್ ಮಾತ್ರ. ಯಾವುದೇ ನಿಜವಾದ ಹಣ ವರ್ಗಾವಣೆಯಾಗುವುದಿಲ್ಲ.')}</p>
     </div>

@@ -3,9 +3,11 @@ dist/
 build/
 .env
 backend/.env
+firebase/functions/.env
 farmer-app/.env
 buyer-app/.env
 admin-app/.env
 backend/uploads/
+.firebase/
 *.log
 .DS_Store

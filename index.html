@@ -7,7 +7,7 @@
   <meta name="description" content="ಕರ್ನಾಟಕದ ಎಲ್ಲಾ 31 ಜಿಲ್ಲೆಗಳ ರೈತರು ಮತ್ತು ಖರೀದಿದಾರರನ್ನು ನೇರವಾಗಿ ಸಂಪರ್ಕಿಸುವ ಹಿರಿಯ-ಸ್ನೇಹಿ ಕೃಷಿAI SaaS ವೇದಿಕೆ." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Kannada:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+Kannada:wght@400;500;700&family=Noto+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
@@ -30,25 +30,21 @@
       </div>
 
       <div class="auth-header-actions">
-        <div class="font-size-toggle" role="group" aria-label="Text Size">
-          <button type="button" class="size-btn" data-size="normal" aria-label="Normal text">A</button>
-          <button type="button" class="size-btn active" data-size="large" aria-label="Large text">A+</button>
-          <button type="button" class="size-btn" data-size="xlarge" aria-label="Extra large text">A++</button>
-        </div>
-        <button type="button" class="icon-btn" id="btn-auth-contrast" aria-label="Toggle high contrast mode" title="High Contrast">
-          <i data-lucide="contrast"></i>
-        </button>
         <div class="lang-toggle" role="group" aria-label="Language switch">
           <button type="button" class="lang-btn active" data-lang="kn">ಕನ್ನಡ</button>
           <button type="button" class="lang-btn" data-lang="en">EN</button>
         </div>
+        <div class="font-size-toggle desktop-only" role="group" aria-label="Text Size">
+          <button type="button" class="size-btn" data-size="normal" aria-label="Normal text">A</button>
+          <button type="button" class="size-btn active" data-size="large" aria-label="Large text">A+</button>
+          <button type="button" class="size-btn" data-size="xlarge" aria-label="Extra large text">A++</button>
+        </div>
+        <button type="button" class="icon-btn desktop-only" id="btn-auth-contrast" aria-label="Toggle high contrast mode" title="High Contrast">
+          <i data-lucide="contrast"></i>
+        </button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-auth-help">
           <i data-lucide="help-circle"></i>
-          <span data-i18n="help_btn">ಸಹಾಯ</span>
-        </button>
-        <button type="button" class="btn btn-outline btn-sm" id="btn-auth-config">
-          <i data-lucide="settings"></i>
-          <span data-i18n="api_setup">API &amp; Firebase</span>
+          <span class="desktop-only" data-i18n="help_btn">ಸಹಾಯ</span>
         </button>
       </div>
     </header>
@@ -58,9 +54,19 @@
         <div class="swiss-tag" data-i18n="hero_tag">ಕರ್ನಾಟಕದ 31 ಜಿಲ್ಲೆಗಳು • ನೇರ ರೈತ ಮಾರುಕಟ್ಟೆ • ನೈಜ ಮಾಹಿತಿ</div>
         <h1 class="hero-title" data-i18n="hero_title">ರೈತರಿಗೆ ಸುಲಭ, ನಂಬಿಕಸ್ತ ಮತ್ತು ನೇರ ಕೃಷಿ ವ್ಯಾಪಾರ ವೇದಿಕೆ.</h1>
         <p class="hero-desc" data-i18n="hero_desc">
-          ಮಧ್ಯವರ್ತಿಗಳಿಲ್ಲದೆ ನಿಮ್ಮ ಬೆಳೆಯನ್ನು ನೇರವಾಗಿ ಖರೀದಿದಾರರಿಗೆ ಮಾರಾಟ ಮಾಡಿ. ಅಧಿಕೃತ Agmarknet APMC ದರಗಳು, AI ಬೆಳೆ ರೋಗ ತಪಾಸಣೆ, ಭೂಮಿ RTC ಮಾಹಿತಿ ಮತ್ತು ಕನ್ನಡ ಧ್ವನಿ ಸಹಾಯವನ್ನು ಒಂದೇ ಕಡೆ ಪಡೆಯಿರಿ.
+          ಮಧ್ಯವರ್ತಿಗಳಿಲ್ಲದೆ ನಿಮ್ಮ ಬೆಳೆಯನ್ನು ನೇರವಾಗಿ ಖರೀದಿದಾರರಿಗೆ ಮಾರಾಟ ಮಾಡಿ. Gemini AI ನೈಜ ಮಂಡಿ ದರಗಳು, AI ಬೆಳೆ ವೈದ್ಯರು, ಭೂಮಿ RTC ಮಾಹಿತಿ ಮತ್ತು ಕನ್ನಡ ಧ್ವನಿ ಸಹಾಯವನ್ನು ಒಂದೇ ಕಡೆ ಪಡೆಯಿರಿ.
         </p>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:24px">
+          <a href="#login-email" class="btn btn-primary btn-lg" onclick="document.getElementById('login-email')?.focus()">
+            <span data-i18n="sign_in">ಲಾಗಿನ್ ಆಗಿ</span>
+            <i data-lucide="arrow-right"></i>
+          </a>
+          <button type="button" class="btn btn-secondary btn-lg" onclick="document.querySelector('[data-auth-tab=\'register_farmer\']')?.click();document.getElementById('reg-name')?.focus()">
+            <span data-i18n="reg_farmer_tab">ರೈತ ನೋಂದಣಿ</span>
+          </button>
+        </div>
 
+        <div id="onboarding-carousel" class="onboarding-carousel"></div>
         <div id="landing-visual-strip" class="landing-visual-strip"></div>
 
         <div class="hero-pillars">
@@ -75,7 +81,7 @@
             <div class="pillar-icon"><i data-lucide="trending-up"></i></div>
             <div>
               <strong data-i18n="pillar_2_title">ಕೇವಲ ನೈಜ ಮಾರುಕಟ್ಟೆ ಮಾಹಿತಿ</strong>
-              <p class="muted" data-i18n="pillar_2_desc">ನಕಲಿ ದರಗಳಿಲ್ಲ — data.gov.in APMC ಮತ್ತು ಬಳಕೆದಾರರ ನೈಜ ಪಟ್ಟಿಗಳು ಮಾತ್ರ.</p>
+              <p class="muted" data-i18n="pillar_2_desc">ನಕಲಿ ದರಗಳಿಲ್ಲ — Gemini Google Search ದೃಢೀಕೃತ APMC ಮಂಡಿ ದರಗಳು ಮತ್ತು ನೈಜ ರೈತ ಪಟ್ಟಿಗಳು ಮಾತ್ರ.</p>
             </div>
           </div>
           <div class="pillar-card">
@@ -106,6 +112,10 @@
               <input type="password" id="login-password" required placeholder="••••••••" />
             </div>
             <button type="submit" class="btn btn-primary btn-lg btn-block" data-i18n="sign_in">ಲಾಗಿನ್ ಆಗಿ</button>
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px">
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-forgot-pwd" data-i18n="forgot_pwd">ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿದ್ದೀರಾ?</button>
+              <button type="button" class="btn btn-outline btn-xs" id="btn-quick-lock-login" data-i18n="quick_unlock_btn">ಮೊಬೈಲ್ + ಪ್ಯಾಟರ್ನ್ / ಬಯೋಮೆಟ್ರಿಕ್</button>
+            </div>
             <p class="form-hint" id="auth-mode-hint"></p>
           </form>
 
@@ -154,12 +164,20 @@
             <button type="submit" class="btn btn-primary btn-lg btn-block" data-i18n="create_account">ಖಾತೆ ರಚಿಸಿ</button>
           </form>
 
-          <div class="auth-footer-links">
+          <div class="auth-footer-links" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-secondary btn-xs" id="btn-agent-callback" data-i18n="agent_callback_btn">ಏಜೆಂಟ್ ಕರೆ ಸಹಾಯ (Assisted Signup)</button>
             <button type="button" class="btn btn-ghost btn-xs" id="btn-auth-terms" data-i18n="terms_privacy">ನಿಯಮಗಳು ಮತ್ತು ಗೌಪ್ಯತೆ (Terms &amp; Privacy)</button>
           </div>
         </div>
       </section>
     </main>
+
+    <nav id="mobile-auth-bar" class="mobile-auth-bar" aria-label="Quick Auth Navigation">
+      <button type="button" class="mob-auth-tab active" data-mob-auth="overview"><i data-lucide="compass"></i><span>Overview</span></button>
+      <button type="button" class="mob-auth-tab" data-mob-auth="login"><i data-lucide="log-in"></i><span data-i18n="sign_in">Sign In</span></button>
+      <button type="button" class="mob-auth-tab" data-mob-auth="register_farmer"><i data-lucide="sprout"></i><span data-i18n="role_farmer">Farmer</span></button>
+      <button type="button" class="mob-auth-tab" data-mob-auth="register_buyer"><i data-lucide="store"></i><span data-i18n="role_buyer">Buyer</span></button>
+    </nav>
   </div>
 
   <!-- Authenticated SaaS Application Shell -->
@@ -186,12 +204,8 @@
       <div class="sidebar-footer">
         <div class="connection-badge" id="connection-status-badge">
           <span class="status-dot"></span>
-          <span id="connection-status-text">Local Mode</span>
+          <span id="connection-status-text">Connected</span>
         </div>
-        <button type="button" class="btn btn-outline btn-sm btn-block" id="btn-open-config">
-          <i data-lucide="settings"></i>
-          <span data-i18n="api_setup">API &amp; Firebase</span>
-        </button>
       </div>
     </aside>
 
@@ -203,38 +217,41 @@
           <button type="button" class="icon-btn mobile-only" id="btn-open-sidebar" aria-label="Open navigation">
             <i data-lucide="menu"></i>
           </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-go-home">
+          <button type="button" class="btn btn-secondary btn-sm desktop-only" id="btn-go-home">
             <i data-lucide="home"></i>
             <span data-i18n="home_btn">ಮುಖಪುಟ</span>
           </button>
-          <div>
+          <div class="topbar-title-wrap">
             <h2 id="page-title" class="page-title">ಕೃಷಿAI</h2>
-            <p id="page-subtitle" class="page-subtitle"></p>
+            <p id="page-subtitle" class="page-subtitle desktop-only"></p>
           </div>
         </div>
 
         <div class="topbar-right">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-help-shortcut" aria-label="Help Centre">
+          <div class="global-search-wrap desktop-only">
+            <input type="search" id="global-search-input" placeholder="Search crops, schemes, forum..." aria-label="Global Search" />
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm desktop-only" id="btn-help-shortcut" aria-label="Help Centre">
             <i data-lucide="help-circle"></i>
             <span data-i18n="help_btn">ಸಹಾಯ</span>
           </button>
 
-          <button type="button" class="btn btn-outline btn-sm" id="btn-read-page" aria-label="Listen to page summary">
+          <button type="button" class="btn btn-outline btn-sm desktop-only" id="btn-read-page" aria-label="Listen to page summary">
             <i data-lucide="volume-2"></i>
             <span data-i18n="listen_page">ಕೇಳಿ</span>
           </button>
 
-          <div class="font-size-toggle" role="group" aria-label="Text Size">
+          <div class="font-size-toggle desktop-only" role="group" aria-label="Text Size">
             <button type="button" class="size-btn" data-size="normal" aria-label="Normal text">A</button>
             <button type="button" class="size-btn active" data-size="large" aria-label="Large text">A+</button>
             <button type="button" class="size-btn" data-size="xlarge" aria-label="Extra large text">A++</button>
           </div>
 
-          <button type="button" class="icon-btn" id="btn-toggle-contrast" aria-label="Toggle high contrast" title="High Contrast">
+          <button type="button" class="icon-btn desktop-only" id="btn-toggle-contrast" aria-label="Toggle high contrast" title="High Contrast">
             <i data-lucide="contrast"></i>
           </button>
 
-          <span class="network-pill" id="network-pill">Online</span>
+          <span class="network-pill desktop-only" id="network-pill">Online</span>
 
           <div class="lang-toggle" role="group" aria-label="Language switch">
             <button type="button" class="lang-btn active" data-lang="kn">ಕನ್ನಡ</button>
@@ -246,7 +263,7 @@
             <span class="badge-count hidden" id="notif-badge">0</span>
           </button>
 
-          <button type="button" class="icon-btn badge-wrap" id="btn-chat-shortcut" aria-label="Messages" title="Messages">
+          <button type="button" class="icon-btn badge-wrap desktop-only" id="btn-chat-shortcut" aria-label="Messages" title="Messages">
             <i data-lucide="message-square"></i>
             <span class="badge-count hidden" id="unread-chat-badge">0</span>
           </button>
@@ -259,13 +276,16 @@
                 <span class="user-role-tag" id="user-role-badge">Farmer</span>
               </div>
             </button>
-            <button type="button" class="btn btn-ghost btn-xs" id="btn-logout" data-i18n="logout">ನಿರ್ಗಮಿಸಿ</button>
+            <button type="button" class="btn btn-ghost btn-xs desktop-only" id="btn-logout" data-i18n="logout">ನಿರ್ಗಮಿಸಿ</button>
           </div>
         </div>
       </header>
 
+      <nav id="mobile-dashboard-bar" class="mobile-dashboard-bar" aria-label="Mobile Dashboard Bar"></nav>
+      <div id="offline-sync-banner" class="offline-sync-banner hidden"></div>
       <main id="main-content" class="main-content" tabindex="-1"></main>
     </div>
+    <nav id="mobile-pill-dock" class="mobile-pill-dock" aria-label="Quick Navigation"></nav>
   </div>
 
   <!-- Modal & Toast Portals -->

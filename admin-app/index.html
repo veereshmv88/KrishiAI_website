@@ -4,17 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KrishiAI Admin Console</title>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+Kannada:wght@400;500;700&family=Noto+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
   <style>
-    body{margin:0;background:#F9F7F1;color:#171D19;font-family:'Noto Sans','Noto Sans Kannada',sans-serif;line-height:1.55}
-    .wrap{max-width:1240px;margin:0 auto;padding:24px}
-    .card{background:#fff;border:1.5px solid #DED9CB;border-radius:16px;padding:20px;margin-bottom:18px}
-    .grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
-    .btn{min-height:42px;padding:8px 16px;border-radius:10px;border:1.5px solid transparent;font-weight:700;cursor:pointer}
+    body{margin:0;background:#F9F7F1;color:#171D19;font-family:'Noto Sans','Noto Sans Kannada',sans-serif;font-weight:400;letter-spacing:0;line-height:1.5}
+    h1,h2,h3,strong{font-weight:700} h1,h2{letter-spacing:-0.015em}
+    .wrap{max-width:1280px;margin:0 auto;padding:24px}
+    .card{background:#fff;border:1px solid #DED9CB;border-radius:12px;padding:24px;margin-bottom:24px}
+    .grid-4{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px;margin-bottom:24px}
+    .grid-4>*{grid-column:span 3}
+    .btn{min-height:40px;padding:8px 16px;border-radius:8px;border:1px solid transparent;font-weight:500;letter-spacing:0.03em;cursor:pointer}
     .btn-primary{background:#163A2B;color:#fff}.btn-outline{background:#fff;border-color:#BFC5BC}.btn-danger{background:#FEE2E2;color:#991B1B}
-    input{width:100%;padding:10px 12px;border:1.5px solid #BFC5BC;border-radius:10px;margin-bottom:12px;box-sizing:border-box}
-    table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid #DED9CB;text-align:left}
-    @media(max-width:800px){.grid-4{grid-template-columns:1fr}}
+    input{width:100%;padding:8px 16px;min-height:40px;border:1px solid #BFC5BC;border-radius:8px;margin-bottom:16px;box-sizing:border-box;font-weight:400}
+    table{width:100%;border-collapse:collapse}th,td{padding:16px;border-bottom:1px solid #DED9CB;text-align:left}th{font-weight:500;letter-spacing:0.04em}
+    @media(max-width:768px){.wrap{padding:16px}.grid-4{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.grid-4>*{grid-column:span 2}}
   </style>
 </head>
 <body>

@@ -141,7 +141,7 @@ function renderViewBody() {
             <div style="padding:16px 18px">
               <span class="badge badge-green">${esc(p.quality)}</span>
               <h3 style="margin:8px 0">${esc(p.title)}</h3>
-              <p class="mono" style="font-size:1.2rem;font-weight:800;color:var(--green-900)">₹${p.pricePerUnit} / ${esc(p.unit)}</p>
+              <p class="mono" style="font-size:1.5rem;font-weight:700;letter-spacing:-0.015em;color:var(--green-900)">₹${p.pricePerUnit} / ${esc(p.unit)}</p>
               <p class="muted">${p.quantity} ${esc(p.unit)} • ${esc(p.district)}, ${esc(p.taluk)}</p>
               <p class="muted">${b('Farmer:', 'ರೈತ:')} ${esc(p.farmer?.fullName || '')}</p>
               <div style="display:flex;gap:8px;margin-top:12px">
@@ -199,6 +199,22 @@ function renderViewBody() {
     return renderGeminiMandiSection({ state, districts: DISTRICTS, b, esc });
   }
 
+  if (v === 'demands') {
+    return `
+      <div class="card">
+        <h3>${b('Post Buyer Crop Demand (Reverse Marketplace)', 'ಬೆಳೆ ಬೇಡಿಕೆ ಪ್ರಕಟಿಸಿ')}</h3>
+        <form id="form-buyer-demand" style="margin-top:10px">
+          <div class="form-row">
+            <div class="form-group"><label>Crop</label><input id="bd-crop" required placeholder="Cotton / Ragi" /></div>
+            <div class="form-group"><label>Qty (Qtl)</label><input type="number" id="bd-qty" required value="25" /></div>
+            <div class="form-group"><label>Max ₹/Qtl</label><input type="number" id="bd-price" required value="4500" /></div>
+          </div>
+          <button class="btn btn-primary btn-sm">${b('Publish Demand', 'ಪ್ರಕಟಿಸಿ')}</button>
+        </form>
+      </div>
+    `;
+  }
+
   if (v === 'copilot') {
     return `
       <div class="card">
@@ -226,6 +242,7 @@ function render() {
     ['dashboard', 'layout-dashboard', b('Dashboard', 'ಮುಖಪುಟ')],
     ['marketplace', 'store', b('Explore Crops', 'ಬೆಳೆಗಳನ್ನು ನೋಡಿ')],
     ['mandi', 'trending-up', b('Live Mandi Prices', 'ಲೈವ್ ಮಂಡಿ ದರ')],
+    ['demands', 'megaphone', b('Post Demand', 'ಬೇಡಿಕೆ')],
     ['suppliers', 'users', b('Find Farmers', 'ರೈತರನ್ನು ಹುಡುಕಿ')],
     ['orders', 'shopping-bag', b('Requests & Orders', 'ಆರ್ಡರ್‌ಗಳು')],
     ['copilot', 'sparkles', 'KrishiAI Copilot'],
@@ -316,6 +333,14 @@ function bindShellEvents() {
     await loadBuyerData();
   }));
   document.querySelectorAll('[data-complete-ord]').forEach((btn) => btn.addEventListener('click', async () => { await apiRequest(`/orders/${btn.dataset.completeOrd}/stage`, { method: 'PATCH', body: { stageIndex: 7 } }); await loadBuyerData(); }));
+  document.getElementById('form-buyer-demand')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const cname = document.getElementById('bd-crop').value.trim();
+      await apiRequest('/demands', { method: 'POST', body: { cropId: cname.toLowerCase(), cropName: cname, quantityQtl: Number(document.getElementById('bd-qty').value), maxPricePerQtl: Number(document.getElementById('bd-price').value), district: state.user.district } });
+      toast(b('Demand published to farmers!', 'ಬೇಡಿಕೆ ಪ್ರಕಟವಾಗಿದೆ!'));
+    } catch (err) { toast(err.message); }
+  });
   bindGeminiMandiEvents({ state, render, toast });
 }
 

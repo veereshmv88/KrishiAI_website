@@ -1,24 +1,31 @@
-# KrishiAI — Setup & Firebase Deployment Guide
+# KrishiAI — Firebase Hosting & Cloud Functions Server Setup
 
-## Running Locally
-Because KrishiAI uses standard ES Modules (`type="module"`), serve the project over a local HTTP server (for example):
+KrishiAI is connected directly to the dedicated Firebase Web project **`krishiai-web-2026`** (legacy Android project `krishiai-f3320` remains untouched). The manual UI configuration button has been removed; frontend configuration is pre-wired in `js/config.js`.
 
+## Firebase Project Resources
+- **Project ID:** `krishiai-web-2026`
+- **Hosting URL:** `https://krishiai-web-2026.web.app`
+- **Cloud Function Server (`firebase/functions`):** Exports HTTP v2 API `api` (region `asia-south1`), automatically routed via `/api/v1/**` in `firebase.json`:
+  - `GET /api/v1/health`
+  - `GET /api/v1/weather` (Live Open-Meteo 7d past, 24h spray advisory, 7d forecast)
+  - `POST /api/v1/market-prices/gemini-search` (Gemini Google Search grounding)
+  - `GET /api/v1/ai/copilot/feature-flags`
+  - `POST /api/v1/ai/copilot/public-assist`
+  - `POST /api/v1/ai/copilot/leaf-scan`
+  - `POST /api/v1/ai/copilot/ocr-scan`
+  - `POST /api/v1/ai/copilot/quality-grade`
+  - `POST /api/v1/ai/copilot/translate`
+  - `POST /api/v1/ai/copilot/chat-assist`
+  - `POST /api/v1/auth/agent-callback`
+
+## Deployment Commands
 ```bash
-python -m http.server 8080
-# or
-npx serve .
+# Deploy Hosting & Rules
+firebase deploy --only hosting --project krishiai-web-2026
+
+# Deploy Cloud Functions Server (requires Blaze plan enabled on krishiai-web-2026)
+firebase deploy --only functions --project krishiai-web-2026
+
+# Deploy Firestore & Storage Rules (after enabling Firestore & Storage in Console)
+firebase deploy --only firestore,storage --project krishiai-web-2026
 ```
-
-Then open `http://localhost:8080`.
-
-## Connecting Your Existing Firebase Project, Gemini AI & Agmarknet API
-Click **API & Firebase Setup** in the header or sidebar and enter:
-1. **Firebase Web Config** (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`) — or edit `js/config.js` directly.
-2. **Gemini API Key** — enables Gemini Vision leaf screening, bilingual Kannada/English AI assistant, and chat translation.
-3. **data.gov.in API Key** — enables live Karnataka Agmarknet APMC prices (`resourceId: 9ef84268-d588-465a-a308-a864a43d0070`).
-
-Without external keys, KrishiAI runs in **Local Persistence Mode** (`localStorage` + `BroadcastChannel` cross-tab real-time sync) with honest fallback indicators and zero fabricated live prices.
-
-## Firestore Collections
-- `users`, `listings`, `orders`, `chats`, `messages`, `scans`, `reports`, `feedback`, `schemes`, `farmLogs`, `wishlist`
-- Security rules are provided in `firebase/firestore.rules` and `firebase/storage.rules`.

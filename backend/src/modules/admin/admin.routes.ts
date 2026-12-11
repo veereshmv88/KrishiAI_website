@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma';
 import { AuthedRequest, requireAuth, requireRole } from '../../middleware/auth';
+import { getAiKillSwitches, setInMemoryAiFlags, DEFAULT_AI_KILL_SWITCHES } from '../ai/copilot.routes';
 
 export const adminRouter = Router();
 export const supportRouter = Router();
@@ -147,4 +148,85 @@ adminRouter.put('/settings/:key', async (req: AuthedRequest, res) => {
   });
   await logAdmin(req.user!.id, 'UPDATE_SETTING', key);
   return res.json({ setting });
+});
+
+adminRouter.get('/feature-flags', async (_req, res) => {
+  const flags = await getAiKillSwitches();
+  return res.json({ flags });
+});
+
+adminRouter.patch('/feature-flags', async (req: AuthedRequest, res) => {
+  const schema = z.object({
+    copilotEnabled: z.boolean().optional(),
+    leafScannerEnabled: z.boolean().optional(),
+    ocrScannerEnabled: z.boolean().optional(),
+    qualityGraderEnabled: z.boolean().optional(),
+    mandiGeminiEnabled: z.boolean().optional(),
+    translationEnabled: z.boolean().optional(),
+    voiceAssistantEnabled: z.boolean().optional(),
+  });
+  const patch = schema.parse(req.body || {});
+  const next = setInMemoryAiFlags({ ...DEFAULT_AI_KILL_SWITCHES, ...(await getAiKillSwitches()), ...patch });
+  await prisma.platformSetting
+    .upsert({
+      where: { key: 'ai_kill_switches' },
+      update: { valueJson: next },
+      create: { key: 'ai_kill_switches', valueJson: next },
+    })
+    .catch(() => undefined);
+  await logAdmin(req.user!.id, 'UPDATE_AI_KILL_SWITCHES', 'ai_kill_switches', next).catch(() => undefined);
+  return res.json({ flags: next });
+});
+
+adminRouter.get('/callbacks', async (_req, res) => {
+  const callbacks = await prisma.agentCallbackRequest.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
+  return res.json({ callbacks });
+});
+
+adminRouter.patch('/callbacks/:id', async (req: AuthedRequest, res) => {
+  const body = z.object({
+    status: z.enum(['pending', 'assigned', 'completed', 'cancelled']),
+    assignedAgent: z.string().optional(),
+    adminNote: z.string().optional(),
+  }).parse(req.body);
+  const callbackRequest = await prisma.agentCallbackRequest.update({
+    where: { id: String(req.params.id) },
+    data: body,
+  });
+  await logAdmin(req.user!.id, 'UPDATE_AGENT_CALLBACK', callbackRequest.id, body);
+  return res.json({ callbackRequest });
+});
+
+adminRouter.get('/kyc', async (_req, res) => {
+  const submissions = await prisma.kycSubmission.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
+  return res.json({ submissions });
+});
+
+adminRouter.patch('/kyc/:id', async (req: AuthedRequest, res) => {
+  const body = z.object({
+    status: z.enum(['pending', 'approved', 'rejected']),
+    reviewNote: z.string().optional(),
+  }).parse(req.body);
+  const submission = await prisma.kycSubmission.update({
+    where: { id: String(req.params.id) },
+    data: body,
+  });
+  await prisma.user.update({
+    where: { id: submission.userId },
+    data: { verified: body.status === 'approved' },
+  });
+  await logAdmin(req.user!.id, 'REVIEW_KYC', submission.id, body);
+  return res.json({ submission });
+});
+
+adminRouter.get('/demands', async (_req, res) => {
+  const demands = await prisma.buyerDemand.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
+  return res.json({ demands });
+});
+
+adminRouter.patch('/demands/:id', async (req: AuthedRequest, res) => {
+  const status = z.enum(['open', 'fulfilled', 'closed', 'flagged']).parse(req.body?.status);
+  const demand = await prisma.buyerDemand.update({ where: { id: String(req.params.id) }, data: { status } });
+  await logAdmin(req.user!.id, 'MODERATE_DEMAND', demand.id, { status });
+  return res.json({ demand });
 });

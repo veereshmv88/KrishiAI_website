@@ -1,3 +1,12 @@
+export const MINIMAL_ILLUSTRATIONS = {
+  hero: './assets/images/minimal/hero-farmer-lineart.jpg',
+  harvest: './assets/images/minimal/harvest-basket-lineart.jpg',
+  mandi: './assets/images/minimal/mandi-scales-lineart.jpg',
+  botanical: './assets/images/minimal/leaf-botanical-lineart.jpg',
+  tractor: './assets/images/minimal/tractor-farm-lineart.jpg',
+  trade: './assets/images/minimal/community-trade-lineart.jpg',
+};
+
 export const AGRI_IMAGES = {
   farmer: './assets/images/hero-indian-farmer.jpg',
   paddy: './assets/images/paddy.jpg',

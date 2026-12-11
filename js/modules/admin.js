@@ -1,6 +1,7 @@
 import { t, b } from '../i18n.js';
 import { createDoc, updateDocItem, deleteDocItem } from '../services/db.js';
 import { getDistrictById } from '../data/karnataka.js';
+import { getBackendApiBaseUrl } from '../services/mandi.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,6 +56,55 @@ function renderAdminOverview(state) {
           </div>
         `).join('') || '<p class="muted">No orders yet.</p>'}
       </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:16px">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">${b('Agent-Assisted Signup Callbacks', 'ಏಜೆಂಟ್ ಕರೆ ವಿನಂತಿಗಳು')} (${(state.agentCallbacks || []).length})</h3></div>
+        ${(state.agentCallbacks || []).map((cb) => `
+          <div style="padding:8px 0;border-bottom:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div>
+              <strong>${esc(cb.name)}</strong> (${esc(cb.role)}) — <span class="mono">${esc(cb.phone)}</span>
+              <div class="muted">${esc(getDistrictById(cb.district).en)} • ${esc(cb.preferredSlot || 'Anytime')}</div>
+            </div>
+            <div>
+              <span class="badge ${cb.status === 'completed' ? 'badge-green' : 'badge-amber'}">${esc(cb.status)}</span>
+              ${cb.status !== 'completed' ? `<button type="button" class="btn btn-primary btn-xs" data-action="complete-callback" data-id="${cb.id}">Complete</button>` : ''}
+            </div>
+          </div>
+        `).join('') || `<p class="muted">${b('No callback requests queued.', 'ಯಾವುದೇ ಕರೆ ವಿನಂತಿಗಳಿಲ್ಲ.')}</p>`}
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">${b('KYC Verification Queue', 'KYC ಪರಿಶೀಲನೆ ಪಟ್ಟಿ')} (${(state.kycSubmissions || []).length})</h3></div>
+        ${(state.kycSubmissions || []).map((k) => `
+          <div style="padding:8px 0;border-bottom:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div>
+              <strong>${esc(k.holderName)}</strong> — ${esc(k.docType)} (${esc(k.docLast4)})
+              <div class="muted">${esc(getDistrictById(k.district).en)}</div>
+            </div>
+            <div>
+              <span class="badge ${k.status === 'approved' ? 'badge-green' : k.status === 'rejected' ? 'badge-red' : 'badge-amber'}">${esc(k.status)}</span>
+              ${k.status === 'pending' ? `
+                <button type="button" class="btn btn-primary btn-xs" data-action="review-kyc" data-id="${k.id}" data-uid="${k.userId}" data-status="approved">Approve</button>
+                <button type="button" class="btn btn-danger btn-xs" data-action="review-kyc" data-id="${k.id}" data-uid="${k.userId}" data-status="rejected">Reject</button>
+              ` : ''}
+            </div>
+          </div>
+        `).join('') || `<p class="muted">${b('No KYC submissions yet.', 'ಇನ್ನೂ ಯಾವುದೇ KYC ಅರ್ಜಿಗಳಿಲ್ಲ.')}</p>`}
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-header">
+        <h3 class="card-title">${b('AI Remote Config Kill Switches (#37)', 'AI ನಿಯಂತ್ರಣ ಸ್ವಿಚ್‌ಗಳು (Kill Switches)')}</h3>
+      </div>
+      ${(() => {
+        const flags = JSON.parse(localStorage.getItem('krishiai_ai_flags_v1') || '{"copilotEnabled":true,"leafScannerEnabled":true,"ocrScannerEnabled":true,"qualityGraderEnabled":true,"mandiGeminiEnabled":true,"translationEnabled":true,"voiceAssistantEnabled":true}');
+        return `<div style="display:flex;gap:10px;flex-wrap:wrap">${Object.entries(flags).map(([k, val]) => `
+          <button type="button" class="btn ${val ? 'btn-primary' : 'btn-danger'} btn-sm" data-toggle-aiflag="${esc(k)}">${esc(k)}: ${val ? 'ON' : 'PAUSED'}</button>
+        `).join('')}</div>`;
+      })()}
     </div>
   `;
 }
@@ -273,5 +323,36 @@ export function bindAdminEvents(root, ctx) {
 
   root.querySelectorAll('[data-action="del-scheme"]').forEach((btn) => {
     btn.addEventListener('click', () => deleteDocItem('schemes', btn.dataset.id));
+  });
+
+  root.querySelectorAll('[data-action="complete-callback"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await updateDocItem('agentCallbacks', btn.dataset.id, { status: 'completed' });
+      toast('Agent callback marked completed.');
+    });
+  });
+
+  root.querySelectorAll('[data-action="review-kyc"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await updateDocItem('kycSubmissions', btn.dataset.id, { status: btn.dataset.status });
+      await updateDocItem('users', btn.dataset.uid, { verified: btn.dataset.status === 'approved' });
+      toast(`KYC submission ${btn.dataset.status}.`);
+    });
+  });
+
+  root.querySelectorAll('[data-toggle-aiflag]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const key = btn.dataset.toggleAiflag;
+      const flags = JSON.parse(localStorage.getItem('krishiai_ai_flags_v1') || '{"copilotEnabled":true,"leafScannerEnabled":true,"ocrScannerEnabled":true,"qualityGraderEnabled":true,"mandiGeminiEnabled":true,"translationEnabled":true,"voiceAssistantEnabled":true}');
+      flags[key] = !flags[key];
+      localStorage.setItem('krishiai_ai_flags_v1', JSON.stringify(flags));
+      await fetch(`${getBackendApiBaseUrl()}/admin/feature-flags`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [key]: flags[key] }),
+      }).catch(() => undefined);
+      ctx.refresh();
+      toast(`${key} is now ${flags[key] ? 'ENABLED' : 'PAUSED'}.`);
+    });
   });
 }

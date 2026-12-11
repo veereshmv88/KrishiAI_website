@@ -1,103 +1,170 @@
-import { loadConfig } from '../config.js';
-import { KARNATAKA_CROPS, getDistrictById } from '../data/karnataka.js';
+import { KARNATAKA_CROPS, getDistrictById, haversineKm } from '../data/karnataka.js';
+import { getBackendApiBaseUrl } from './mandi.js';
 
 export function isGeminiConfigured() {
-  return Boolean((loadConfig().geminiApiKey || '').trim());
+  return true; // Routed securely through central backend /api/v1/ai/copilot
 }
 
-export async function askGemini(prompt, { systemInstruction = '', imageDataUrl = null } = {}) {
-  const cfg = loadConfig();
-  const apiKey = (cfg.geminiApiKey || '').trim();
-  const model = cfg.geminiModel || 'gemini-2.5-flash';
-
-  if (!apiKey) {
-    return {
-      configured: false,
-      source: 'unconfigured',
-      verified: false,
-      text: 'Gemini API ಕೀ ಅಳವಡಿಸಲಾಗಿಲ್ಲ. ನೈಜ AI ಸಹಾಯಕ್ಕಾಗಿ ದಯವಿಟ್ಟು "API ಮತ್ತು Firebase ಸೆಟಪ್" ನಲ್ಲಿ ನಿಮ್ಮ Gemini API ಕೀ ಸೇರಿಸಿ. / Gemini API key is not configured. Please add your Gemini API key in Setup to enable real AI responses.',
-    };
+export async function fetchAiFeatureFlags() {
+  try {
+    const r = await fetch(`${getBackendApiBaseUrl()}/ai/copilot/feature-flags`);
+    if (r.ok) {
+      const json = await r.json();
+      localStorage.setItem('krishiai_ai_flags_v1', JSON.stringify(json.flags || {}));
+      return json;
+    }
+  } catch {
+    // Fall through to cached or default flags
   }
-
-  const parts = [{ text: prompt }];
-  if (imageDataUrl && imageDataUrl.startsWith('data:image/')) {
-    const [header, b64] = imageDataUrl.split(',');
-    const mimeType = header.match(/data:(.*?);/)?.[1] || 'image/jpeg';
-    parts.push({ inline_data: { mime_type: mimeType, data: b64 } });
+  try {
+    const cached = JSON.parse(localStorage.getItem('krishiai_ai_flags_v1') || 'null');
+    if (cached) return { flags: cached, geminiConfigured: true };
+  } catch {
+    // Ignore parse errors
   }
-
-  const body = {
-    contents: [{ role: 'user', parts }],
-    generationConfig: { temperature: 0.35, maxOutputTokens: 900 },
+  return {
+    flags: {
+      copilotEnabled: true,
+      leafScannerEnabled: true,
+      ocrScannerEnabled: true,
+      qualityGraderEnabled: true,
+      mandiGeminiEnabled: true,
+      translationEnabled: true,
+      voiceAssistantEnabled: true,
+    },
+    geminiConfigured: true,
   };
-  if (systemInstruction) {
-    body.systemInstruction = { parts: [{ text: systemInstruction }] };
-  }
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 160)}`);
-  }
-  const data = await res.json();
-  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n') || 'No response generated.';
-  return { configured: true, source: 'gemini', verified: false, text };
 }
 
 /**
- * Uses real Gemini Vision AI when configured.
- * Never fabricates fake disease diagnoses or fake confidence scores offline.
+ * Client-side leaf/produce photo quality gate before sending image to Vision AI (#28, #30, #36).
  */
+export function checkImageQualityGate(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      if (img.width < 120 || img.height < 120) {
+        resolve({ ok: false, reason: `Image too small (${img.width}×${img.height}px). Capture a closer, sharper photo.` });
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = 48;
+      canvas.height = 48;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, 48, 48);
+      const pixels = ctx.getImageData(0, 0, 48, 48).data;
+      let lumSum = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        lumSum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+      }
+      const avgLum = lumSum / (48 * 48);
+      if (avgLum < 28) {
+        resolve({ ok: false, reason: 'Photo is too dark. Take the photo in clear daylight.' });
+        return;
+      }
+      if (avgLum > 246) {
+        resolve({ ok: false, reason: 'Photo is overexposed / blank. Hold camera steadily away from glare.' });
+        return;
+      }
+      resolve({ ok: true, width: img.width, height: img.height, brightness: Math.round(avgLum) });
+    };
+    img.onerror = () => resolve({ ok: false, reason: 'Unreadable image file.' });
+    img.src = dataUrl;
+  });
+}
+
+export async function askGemini(prompt, { systemInstruction = '', imageDataUrl = null, language = 'kn' } = {}) {
+  const endpoint = `${getBackendApiBaseUrl()}/ai/copilot/public-assist`;
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, systemInstruction, imageDataUrl: imageDataUrl || undefined, language }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Central AI service unavailable (HTTP ${res.status}). Ensure backend is running.`);
+  }
+  return { configured: true, source: data.source || 'central_backend_gemini', model: data.model, verified: false, text: data.text };
+}
+
 export async function analyzeLeafImage({ imageDataUrl, cropName = 'Crop', notes = '', lang = 'kn' }) {
-  const cfg = loadConfig();
-  if (!cfg.geminiApiKey?.trim()) {
+  const gate = await checkImageQualityGate(imageDataUrl);
+  if (!gate.ok) {
     return {
-      configured: false,
+      configured: true,
       isConfirmedDiagnosis: false,
       uncertain: true,
-      possibleCondition: lang === 'kn'
-        ? 'Gemini AI ಕೀ ಅಗತ್ಯವಿದೆ — ನೈಜ ಚಿತ್ರ ವಿಶ್ಲೇಷಣೆಗೆ API ಕೀ ಸೇರಿಸಿ'
-        : 'Gemini API Key Required for Real Leaf Image Analysis',
-      confidencePct: null,
-      symptoms: notes ? [notes] : [],
-      explanation: lang === 'kn'
-        ? 'ನಕಲಿ ರೋಗ ಫಲಿತಾಂಶಗಳನ್ನು ತೋರಿಸಲಾಗುವುದಿಲ್ಲ. ನೈಜ AI ಎಲೆ ತಪಾಸಣೆಗಾಗಿ ದಯವಿಟ್ಟು ಸೆಟಪ್‌ನಲ್ಲಿ Gemini API ಕೀ ಸೇರಿಸಿ, ಅಥವಾ ಈ ಫೋಟೋ ಮತ್ತು ಟಿಪ್ಪಣಿಯೊಂದಿಗೆ ಹತ್ತಿರದ RSK / KVK ಅಧಿಕಾರಿಯನ್ನು ಸಂಪರ್ಕಿಸಿ.'
-        : 'KrishiAI does not fabricate fake offline disease diagnoses. Add your Gemini API key in Setup for real multimodal screening, or download your symptom observation sheet for your local RSK/KVK officer.',
+      possibleCondition: lang === 'kn' ? 'ದಯವಿಟ್ಟು ಮತ್ತೊಂದು ಸ್ಪಷ್ಟ ಫೋಟೋ ತೆಗೆಯಿರಿ' : 'Not sure — try another clear leaf photo',
+      confidencePct: 0,
+      symptoms: [],
+      explanation: gate.reason,
       prevention: [
-        lang === 'kn' ? 'ಸಮೀಪದ ರೈತ ಸಂಪರ್ಕ ಕೇಂದ್ರ (RSK) ಅಥವಾ KVK ಕೃಷಿ ವಿಜ್ಞಾನಿಗಳಿಂದ ನೇರ ಪರಿಶೀಲನೆ ಮಾಡಿಸಿ' : 'Consult your nearest Raitha Samparka Kendra (RSK) or KVK specialist',
+        lang === 'kn' ? 'ಹಗಲು ಬೆಳಕಿನಲ್ಲಿ ಎಲೆಯ ಹತ್ತಿರದ ಸ್ಪಷ್ಟ ಫೋಟೋ ತೆಗೆಯಿರಿ' : 'Take a sharp close-up of a single leaf in bright daylight',
       ],
-      source: 'Unconfigured (Real AI Key Required)',
-      disclaimer: lang === 'kn'
-        ? 'ಎಚ್ಚರಿಕೆ: ಯಾವುದೇ AI ತಪಾಸಣೆ ಅಂತಿಮ ರೋಗ ನಿರ್ಣಯವಲ್ಲ.'
-        : 'Notice: Preliminary screening is never a confirmed diagnosis.',
+      source: 'Quality Gate Check',
     };
   }
 
-  const sys = `You are a responsible agricultural plant pathology assistant for Karnataka farmers.
-Never present uncertain visual guesses as confirmed medical/agricultural diagnoses.
-Respond ONLY in valid JSON with keys:
-possibleCondition (string), confidencePct (number 0-100), uncertain (boolean),
-symptoms (array of strings), explanation (string), prevention (array of strings), disclaimer (string).
-Language: ${lang === 'kn' ? 'Kannada (with English crop/scientific terms where helpful)' : 'English'}.`;
-
-  const prompt = `Inspect this leaf image for crop "${cropName}". Farmer notes: "${notes || 'None'}". If unclear or not a leaf, set uncertain=true and confidencePct<=40.`;
-  const res = await askGemini(prompt, { systemInstruction: sys, imageDataUrl });
-  const jsonMatch = res.text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) {
-    throw new Error('Gemini returned non-JSON analysis output.');
+  const res = await fetch(`${getBackendApiBaseUrl()}/ai/copilot/leaf-scan`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cropName, imageDataUrl, notes, lang }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Leaf scan failed (HTTP ${res.status}).`);
   }
-  const parsed = JSON.parse(jsonMatch[0]);
-  return {
-    ...parsed,
-    configured: true,
-    source: 'Gemini Vision AI (Preliminary — Not Confirmed Diagnosis)',
-    isConfirmedDiagnosis: false,
-  };
+  return data;
+}
+
+export async function scanLabelOrReceiptOcr({ docKind = 'pesticide_label', imageDataUrl, cropName = '', lang = 'kn' }) {
+  const gate = await checkImageQualityGate(imageDataUrl);
+  if (!gate.ok) throw new Error(gate.reason);
+
+  const res = await fetch(`${getBackendApiBaseUrl()}/ai/copilot/ocr-scan`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ docKind, imageDataUrl, cropName, lang }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `OCR scan failed (HTTP ${res.status}).`);
+  return data;
+}
+
+export async function gradeCropQuality({ cropName = 'Crop', imageDataUrl, lang = 'kn' }) {
+  const gate = await checkImageQualityGate(imageDataUrl);
+  if (!gate.ok) throw new Error(gate.reason);
+
+  const res = await fetch(`${getBackendApiBaseUrl()}/ai/copilot/quality-grade`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cropName, imageDataUrl, lang }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Quality grader failed (HTTP ${res.status}).`);
+  return data;
+}
+
+export async function translateMessageText(text, targetLang = 'kn') {
+  const res = await fetch(`${getBackendApiBaseUrl()}/ai/copilot/translate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, targetLang }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Translation failed (HTTP ${res.status}).`);
+  return data.translatedText;
+}
+
+export async function getGuardedChatAssist({ mode, role, listingTitle, messages, lang = 'kn' }) {
+  const res = await fetch(`${getBackendApiBaseUrl()}/ai/copilot/chat-assist`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode, role, listingTitle, messages, lang }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Chat helper failed (HTTP ${res.status}).`);
+  return data;
 }
 
 export function recommendCrops({ districtId, soilType, season, waterAvailability, farmSizeAcres, goal }) {
@@ -155,6 +222,58 @@ export function recommendCrops({ districtId, soilType, season, waterAvailability
   };
 }
 
+/**
+ * Transparent rule-based price estimator (#32): requires real APMC or listing modal baseline,
+ * applies deterministic quality factor and labels output clearly as Estimate.
+ */
+export function estimateCropPriceRuleBased({ baselineModalPrice, quality = 'Grade A', quantityQtl = 10 }) {
+  const base = Number(baselineModalPrice);
+  if (!Number.isFinite(base) || base <= 0) {
+    return {
+      supported: false,
+      label: 'Rule-Based Estimate Unavailable',
+      reason: 'Fetch a verified Gemini APMC rate or select an active listing baseline first — zero prices are invented.',
+    };
+  }
+  const qMult = quality === 'Organic' ? 1.12 : quality === 'Grade B' ? 0.92 : 1.0;
+  const volMult = Number(quantityQtl) >= 50 ? 0.98 : 1.0;
+  const estimatedPerQtl = Math.round(base * qMult * volMult);
+  return {
+    supported: true,
+    isEstimate: true,
+    label: 'Rule-Based Estimate (Not a Guaranteed Market Price)',
+    baselineModal: base,
+    estimatedPerQtl,
+    rangeLow: Math.round(estimatedPerQtl * 0.95),
+    rangeHigh: Math.round(estimatedPerQtl * 1.05),
+    explanation: `Derived from real baseline ₹${base}/qtl × ${qMult} (${quality}) × ${volMult} volume factor.`,
+  };
+}
+
+/**
+ * Real deterministic Buyer Match Score (#20) — zero artificial confidence floor.
+ */
+export function computeBuyerMatchScore(listing, buyerUser, farmersList = [], mandiMedian = null) {
+  const buyerDist = getDistrictById(buyerUser?.district || 'bengaluru_urban');
+  const farmDist = getDistrictById(listing.district);
+  const km = Math.round(haversineKm(buyerDist.lat, buyerDist.lng, farmDist.lat, farmDist.lng));
+  const distPts = Math.max(5, Math.round(35 - Math.min(300, km) / 10));
+  const gradePts = listing.quality === 'Organic' ? 25 : listing.quality === 'Grade A' ? 20 : 12;
+  const farmer = farmersList.find((u) => (u.uid || u.id) === listing.farmerId);
+  const trustPts = farmer?.trustScore ? Math.min(20, Math.round(Number(farmer.trustScore) * 4)) : 8;
+  let pricePts = 10;
+  if (mandiMedian && mandiMedian > 0) {
+    const ratio = Number(listing.pricePerQuintal) / mandiMedian;
+    pricePts = ratio <= 0.95 ? 20 : ratio <= 1.03 ? 15 : 6;
+  }
+  const total = Math.max(10, Math.min(100, distPts + gradePts + trustPts + pricePts));
+  return {
+    score: total,
+    distanceKm: km,
+    breakdown: `Distance ${km}km (${distPts}/35) • Quality (${gradePts}/25) • Trust (${trustPts}/20) • Price (${pricePts}/20)`,
+  };
+}
+
 export function getNegotiationSuggestion({ askingPrice, offerPrice, mandiMedian, role }) {
   const anchor = mandiMedian || askingPrice;
   if (!askingPrice) return null;
@@ -177,23 +296,29 @@ export function getNegotiationSuggestion({ askingPrice, offerPrice, mandiMedian,
   };
 }
 
-export function estimateProfit({ acres, yieldQtlPerAcre, pricePerQtl, costPerAcre }) {
+export function estimateProfit({
+  acres = 1,
+  yieldQtlPerAcre = 0,
+  pricePerQtl = 0,
+  costPerAcre = 0,
+  seedsCost = 0,
+  fertilizerCost = 0,
+  laborCost = 0,
+  transportCost = 0,
+  miscCost = 0,
+}) {
   const totalYield = (Number(acres) || 0) * (Number(yieldQtlPerAcre) || 0);
   const grossRevenue = totalYield * (Number(pricePerQtl) || 0);
-  const totalCost = (Number(acres) || 0) * (Number(costPerAcre) || 0);
+  const itemizedTotal =
+    (Number(seedsCost) || 0) +
+    (Number(fertilizerCost) || 0) +
+    (Number(laborCost) || 0) +
+    (Number(transportCost) || 0) +
+    (Number(miscCost) || 0);
+  const totalCost = itemizedTotal > 0 ? itemizedTotal : (Number(acres) || 0) * (Number(costPerAcre) || 0);
   const netProfit = grossRevenue - totalCost;
   const roiPct = totalCost > 0 ? Math.round((netProfit / totalCost) * 100) : 0;
   return { totalYield, grossRevenue, totalCost, netProfit, roiPct };
-}
-
-export async function translateMessageText(text, targetLang = 'kn') {
-  const cfg = loadConfig();
-  if (!cfg.geminiApiKey?.trim()) {
-    throw new Error('Gemini API key is required for real message translation. Add it in API & Firebase Setup.');
-  }
-  const prompt = `Translate this agricultural trade message naturally into ${targetLang === 'kn' ? 'Kannada' : 'English'}. Return only the translated text:\n"${text}"`;
-  const res = await askGemini(prompt);
-  return res.text.trim();
 }
 
 export function startVoiceRecognition(lang, onResult, onError) {

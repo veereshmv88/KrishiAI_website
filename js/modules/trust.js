@@ -1,5 +1,5 @@
 import { t, b } from '../i18n.js';
-import { createDoc, updateDocItem } from '../services/db.js';
+import { createDoc, updateDocItem, compressAndUploadImage } from '../services/db.js';
 import { getDistrictById } from '../data/karnataka.js';
 
 function esc(s) {
@@ -87,6 +87,40 @@ export function renderTrustView(ctx) {
           </tbody>
         </table></div>
       </div>
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">${b('KYC Identity Verification (Admin Reviewed)', 'KYC ಗುರುತು ಪರಿಶೀಲನೆ')}</h3>
+          <span class="badge ${user.verified ? 'badge-green' : 'badge-amber'}">${user.verified ? b('Verified', 'ಪರಿಶೀಲಿತ') : b('Pending / Optional', 'ಬಾಕಿ / ಐಚ್ಛಿಕ')}</span>
+        </div>
+        <form id="form-submit-kyc">
+          <div class="form-row">
+            <div class="form-group">
+              <label>${b('ID Document Type', 'ಗುರುತಿನ ದಾಖಲೆ')}</label>
+              <select id="kyc-doc-type">
+                <option value="FRUITS_FID">Karnataka FRUITS Farmer ID</option>
+                <option value="AADHAAR_MASKED">Aadhaar Card (Last 4 Digits Only)</option>
+                <option value="APMC_LICENSE">APMC Trader / Mandi License</option>
+                <option value="GST_REG">GST Registration Certificate</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>${b('ID Reference / Last 4 Digits', 'ದಾಖಲೆ ಸಂಖ್ಯೆ / ಕೊನೆಯ 4 ಅಂಕಿಗಳು')}</label>
+              <input type="text" id="kyc-last4" required maxlength="16" placeholder="e.g. FID-4812 or 9012" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>${b('Document Photo (Optional)', 'ದಾಖಲೆ ಫೋಟೋ (ಐಚ್ಛಿಕ)')}</label>
+            <input type="file" id="kyc-file" accept="image/*" />
+          </div>
+          <button type="submit" class="btn btn-secondary btn-sm">${b('Submit for Admin Verification', 'ಪರಿಶೀಲನೆಗೆ ಕಳುಹಿಸಿ')}</button>
+        </form>
+        ${(state.kycSubmissions || []).filter((k) => k.userId === user.uid).map((k) => `
+          <div style="margin-top:10px;padding:8px;background:var(--bg-canvas);border-radius:8px;display:flex;justify-content:space-between">
+            <span><strong>${esc(k.docType)}</strong> (${esc(k.docLast4)})</span>
+            <span class="badge ${k.status === 'approved' ? 'badge-green' : k.status === 'rejected' ? 'badge-red' : 'badge-amber'}">${esc(k.status)}</span>
+          </div>
+        `).join('')}
+      </div>
     </div>
 
     ${myReports.length ? `
@@ -119,6 +153,22 @@ export function bindTrustEvents(root, ctx) {
       adminNote: '',
     });
     toast(b('Report submitted to Admin moderation queue.', 'ದೂರು ನಿರ್ವಾಹಕರಿಗೆ ಸಲ್ಲಿಸಲಾಗಿದೆ.'));
+  });
+
+  root.querySelector('#form-submit-kyc')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = root.querySelector('#kyc-file')?.files?.[0];
+    const docUrl = f ? await compressAndUploadImage(f, `kyc/${user.uid}`) : '';
+    await createDoc('kycSubmissions', {
+      userId: user.uid,
+      holderName: user.name,
+      district: user.district,
+      docType: root.querySelector('#kyc-doc-type').value,
+      docLast4: root.querySelector('#kyc-last4').value.trim(),
+      documentUrl: docUrl,
+      status: 'pending',
+    });
+    toast(b('KYC document submitted for Administrator review!', 'KYC ದಾಖಲೆಯನ್ನು ಪರಿಶೀಲನೆಗೆ ಸಲ್ಲಿಸಲಾಗಿದೆ!'));
   });
 
   // Shared global triggers (Report incorrect price / Rate order)

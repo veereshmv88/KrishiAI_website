@@ -3,6 +3,9 @@ import { DEFAULT_SCHEMES } from '../data/karnataka.js';
 
 const LOCAL_DB_KEY = 'krishiai_real_db_v2';
 const SESSION_KEY = 'krishiai_session_v1';
+const OFFLINE_OPS_KEY = 'krishiai_offline_ops_v1';
+const RESET_CODES_KEY = 'krishiai_pwd_resets_v1';
+const DEVICE_LOCKS_KEY = 'krishiai_device_locks_v1';
 const CHANNEL_NAME = 'krishiai_realtime_sync';
 
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
@@ -33,6 +36,16 @@ function createCleanInitialDb() {
     chats: [],
     messages: [],
     scans: [],
+    ocrScans: [],
+    qualityGrades: [],
+    demands: [],
+    demandQuotes: [],
+    cart: [],
+    priceAlerts: [],
+    communityPosts: [],
+    transportBookings: [],
+    kycSubmissions: [],
+    agentCallbacks: [],
     reports: [],
     feedback: [],
     schemes: DEFAULT_SCHEMES.map((s) => ({ ...s, active: true })),
@@ -101,6 +114,22 @@ export async function initDatabaseLayer() {
     const auth = authMod.getAuth(app);
     const db = fsMod.getFirestore(app);
     const storage = stMod.getStorage(app);
+
+    // Verify Firestore API is provisioned on the Firebase project before routing writes to it
+    try {
+      await Promise.race([
+        fsMod.getDocs(fsMod.query(fsMod.collection(db, 'schemes'), fsMod.limit(1))),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('firestore_timeout')), 3500)),
+      ]);
+    } catch (probeErr) {
+      const msg = String(probeErr?.message || probeErr?.code || '');
+      if (msg.includes('has not been used') || msg.includes('disabled') || msg.includes('NOT_FOUND') || msg.includes('firestore_timeout')) {
+        console.warn('Firebase project provisioned without active Firestore DB yet; falling back to local mode:', msg);
+        fb = { ready: false, app: null, auth: null, db: null, storage: null, mod: null };
+        return { mode: 'local', reason: msg };
+      }
+    }
+
     try {
       await fsMod.enableIndexedDbPersistence(db);
     } catch {
@@ -432,4 +461,138 @@ export async function advanceOrderStage(order, nextIndex, stageKey, peerUserId, 
       linkView: peerView,
     });
   }
+}
+
+// --- Offline Sync Queue (#9, #58) ---
+export function getOfflineOperations() {
+  try {
+    return JSON.parse(localStorage.getItem(OFFLINE_OPS_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+export function queueOfflineOperation(collectionName, item) {
+  const q = getOfflineOperations();
+  q.push({ id: uid('q'), collectionName, item, queuedAt: Date.now() });
+  localStorage.setItem(OFFLINE_OPS_KEY, JSON.stringify(q));
+  return q.length;
+}
+
+export async function flushOfflineOperations() {
+  if (!navigator.onLine) return 0;
+  const q = getOfflineOperations();
+  if (!q.length) return 0;
+  localStorage.removeItem(OFFLINE_OPS_KEY);
+  let synced = 0;
+  for (const op of q) {
+    await createDoc(op.collectionName, { ...op.item, offlineQueued: false });
+    synced++;
+  }
+  return synced;
+}
+
+// --- Price Drop Alert Evaluation (#18) ---
+export async function evaluatePriceDropAlerts(listing, previousPrice = null) {
+  if (!listing || listing.status === 'sold') return 0;
+  const db = readLocalDb();
+  const alerts = (db.priceAlerts || []).filter((a) => a.active !== false);
+  let triggered = 0;
+  for (const al of alerts) {
+    const matchesCrop = !al.cropId || al.cropId === listing.cropId;
+    const matchesDistrict = !al.district || al.district === listing.district;
+    const target = Number(al.targetPrice);
+    const current = Number(listing.pricePerQuintal);
+    const hitTarget = target > 0 && current <= target;
+    const dropped = previousPrice !== null && current < Number(previousPrice);
+    if (matchesCrop && matchesDistrict && (hitTarget || dropped)) {
+      await pushNotification({
+        userId: al.userId,
+        title: 'Price Drop Alert / ಬೆಲೆ ಇಳಿಕೆ ಸೂಚನೆ',
+        body: `${listing.cropName} in ${listing.district} is now ₹${current}/qtl${hitTarget ? ` (meets your target ≤ ₹${target})` : ''}.`,
+        linkView: 'marketplace',
+      });
+      triggered++;
+    }
+  }
+  return triggered;
+}
+
+// --- Password Reset (#4) ---
+export async function requestPasswordReset(email) {
+  const norm = String(email || '').trim().toLowerCase();
+  if (fb.ready && fb.auth) {
+    await fb.mod.authMod.sendPasswordResetEmail(fb.auth, norm);
+    return { mode: 'firebase_email', message: 'Password reset link sent via Firebase Auth email.' };
+  }
+  const db = readLocalDb();
+  const user = (db.users || []).find((u) => u.email.toLowerCase() === norm);
+  if (!user) throw new Error('No account registered with this email address.');
+  const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+  const map = JSON.parse(localStorage.getItem(RESET_CODES_KEY) || '{}');
+  map[norm] = { code, expiresAt: Date.now() + 15 * 60 * 1000 };
+  localStorage.setItem(RESET_CODES_KEY, JSON.stringify(map));
+  return { mode: 'local_code', code, message: 'Verification code generated (valid 15 minutes).' };
+}
+
+export async function confirmPasswordReset(email, code, newPassword) {
+  const norm = String(email || '').trim().toLowerCase();
+  const map = JSON.parse(localStorage.getItem(RESET_CODES_KEY) || '{}');
+  const rec = map[norm];
+  if (!rec || rec.code !== String(code || '').trim().toUpperCase() || rec.expiresAt < Date.now()) {
+    throw new Error('Invalid or expired verification code.');
+  }
+  const db = readLocalDb();
+  const idx = (db.users || []).findIndex((u) => u.email.toLowerCase() === norm);
+  if (idx < 0) throw new Error('Account not found.');
+  db.users[idx] = { ...db.users[idx], password: newPassword, updatedAt: Date.now() };
+  writeLocalDb(db, 'users');
+  delete map[norm];
+  localStorage.setItem(RESET_CODES_KEY, JSON.stringify(map));
+  return true;
+}
+
+// --- Pattern / Mobile Quick Lock + WebAuthn Device Credential (#7) ---
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function registerDeviceQuickLock(user, { type = 'pattern', secret, credentialId = '' }) {
+  const phone = String(user.phone || '').replace(/\s+/g, '');
+  if (!phone) throw new Error('Add your mobile number to Profile first.');
+  const locks = JSON.parse(localStorage.getItem(DEVICE_LOCKS_KEY) || '{}');
+  const hash = await sha256Hex(`${user.uid}:${secret}`);
+  locks[phone] = {
+    uid: user.uid,
+    email: user.email,
+    phone,
+    type,
+    hash,
+    credentialId: credentialId || null,
+    updatedAt: Date.now(),
+  };
+  localStorage.setItem(DEVICE_LOCKS_KEY, JSON.stringify(locks));
+  return locks[phone];
+}
+
+export async function loginWithDeviceQuickLock({ phone, type = 'pattern', secret }) {
+  const cleanPhone = String(phone || '').replace(/\s+/g, '');
+  const locks = JSON.parse(localStorage.getItem(DEVICE_LOCKS_KEY) || '{}');
+  const lock = locks[cleanPhone];
+  if (!lock || lock.type !== type) {
+    throw new Error('No quick-unlock credential registered on this device for this mobile number.');
+  }
+  const hash = await sha256Hex(`${lock.uid}:${secret}`);
+  if (hash !== lock.hash) {
+    throw new Error('Incorrect pattern or biometric credential.');
+  }
+  const db = readLocalDb();
+  const user = (db.users || []).find((u) => u.uid === lock.uid || u.phone?.replace(/\s+/g, '') === cleanPhone);
+  if (!user) throw new Error('Linked account record not found.');
+  if (user.suspended) throw new Error('Account is suspended.');
+  const safeUser = { ...user };
+  delete safeUser.password;
+  setSessionUser(safeUser);
+  return safeUser;
 }

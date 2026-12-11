@@ -54,7 +54,7 @@ export function openCheckoutModal(order, ctx) {
           <div style="display:flex;justify-content:space-between"><span>${esc(order.cropName)} × ${order.quantityQuintal} qtl</span><span class="mono">₹${Number(order.totalAmount).toLocaleString('en-IN')}</span></div>
           <div style="display:flex;justify-content:space-between" class="muted"><span>Platform Fee (Prototype)</span><span class="mono">₹0</span></div>
           <hr style="border:none;border-top:1px solid var(--border-hairline);margin:8px 0"/>
-          <div style="display:flex;justify-content:space-between;font-weight:800;font-size:1.15rem;color:var(--green-900)"><span>${b('Total Demo Amount', 'ಒಟ್ಟು ಮೊತ್ತ')}</span><span class="mono">₹${Number(order.totalAmount).toLocaleString('en-IN')}</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:700;font-size:1.15rem;color:var(--green-900)"><span>${b('Total Demo Amount', 'ಒಟ್ಟು ಮೊತ್ತ')}</span><span class="mono">₹${Number(order.totalAmount).toLocaleString('en-IN')}</span></div>
         </div>
         <div style="display:flex;gap:10px">
           <button type="button" class="btn btn-outline" id="co-prev">&larr; ${b('Back', 'ಹಿಂದಕ್ಕೆ')}</button>

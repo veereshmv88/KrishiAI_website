@@ -1,10 +1,14 @@
 import { t, b, getLang } from '../i18n.js';
 import { createDoc, updateDocItem, compressAndUploadImage, getVisiblePhone, maskPhone } from '../services/db.js';
-import { getNegotiationSuggestion, startVoiceRecognition, speakText, translateMessageText } from '../services/ai.js';
+import { getNegotiationSuggestion, startVoiceRecognition, speakText, translateMessageText, getGuardedChatAssist } from '../services/ai.js';
 import { getDistrictById } from '../data/karnataka.js';
 
 const OFFLINE_QUEUE_KEY = 'krishiai_offline_msg_queue';
 let activeChatId = null;
+let chatFilterTab = 'all';
+let chatSearchQuery = '';
+let chatAiNote = '';
+let chatSuggestedReplies = [];
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,12 +59,24 @@ export async function flushOfflineMessages() {
 
 export function renderChatView(ctx) {
   const { user, state } = ctx;
+  const mutedSet = new Set(JSON.parse(localStorage.getItem(`krishiai_muted_chats_${user.uid}`) || '[]'));
   const myChats = state.chats
     .filter((c) => c.farmerId === user.uid || c.buyerId === user.uid)
-    .sort((a, b) => (b.lastTimestamp || 0) - (a.lastTimestamp || 0));
+    .filter((c) => {
+      if (chatFilterTab === 'muted') return mutedSet.has(c.id);
+      if (chatFilterTab === 'unread') return (user.uid === c.farmerId ? c.unreadFarmer || 0 : c.unreadBuyer || 0) > 0;
+      if (chatFilterTab === 'active') return !mutedSet.has(c.id);
+      return true;
+    })
+    .filter((c) => {
+      if (!chatSearchQuery) return true;
+      const hay = `${c.farmerName} ${c.buyerName} ${c.listingTitle} ${c.lastMessage}`.toLowerCase();
+      return hay.includes(chatSearchQuery.toLowerCase());
+    })
+    .sort((a, b2) => (b2.lastTimestamp || 0) - (a.lastTimestamp || 0));
 
   if (!activeChatId && myChats.length) activeChatId = myChats[0].id;
-  const currentChat = myChats.find((c) => c.id === activeChatId) || null;
+  const currentChat = myChats.find((c) => c.id === activeChatId) || state.chats.find((c) => c.id === activeChatId) || null;
   const messages = currentChat
     ? state.messages.filter((m) => m.chatId === currentChat.id).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
     : [];
@@ -86,8 +102,14 @@ export function renderChatView(ctx) {
   return `
     <div class="chat-layout">
       <div class="chat-threads">
-        <div style="padding:12px 14px;border-bottom:1px solid var(--border-hairline);font-weight:700;font-size:0.85rem">
-          ${b('Product Conversations', 'ಬೆಳೆ ಸಂಭಾಷಣೆಗಳು')} (${myChats.length})
+        <div style="padding:10px 12px;border-bottom:1px solid var(--border-hairline)">
+          <div style="font-weight:700;font-size:0.85rem;margin-bottom:8px">${b('Trade Conversations', 'ಬೆಳೆ ಸಂಭಾಷಣೆಗಳು')} (${myChats.length})</div>
+          <input type="search" id="chat-thread-search" value="${esc(chatSearchQuery)}" placeholder="${b('Search peer / crop...', 'ಹುಡುಕಿ...')}" style="min-height:34px;font-size:0.84rem;margin-bottom:8px" />
+          <div style="display:flex;gap:4px;flex-wrap:wrap">
+            ${[['all', 'All'], ['active', 'Active'], ['unread', 'Unread'], ['muted', 'Muted']].map(([id, lbl]) => `
+              <button type="button" class="btn ${chatFilterTab === id ? 'btn-primary' : 'btn-outline'} btn-xs" data-chat-tab="${id}">${lbl}</button>
+            `).join('')}
+          </div>
         </div>
         ${myChats.map((c) => {
           const unread = user.uid === c.farmerId ? c.unreadFarmer || 0 : c.unreadBuyer || 0;
@@ -117,9 +139,14 @@ export function renderChatView(ctx) {
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${listing ? `<button type="button" class="btn btn-outline btn-xs" id="btn-send-listing-card">${b('Listing Card', 'ಬೆಳೆ ಕಾರ್ಡ್')}</button>` : ''}
               <button type="button" class="btn btn-secondary btn-xs" id="btn-send-offer-modal">₹ ${b('Price Offer', 'ದರ ಪ್ರಸ್ತಾವನೆ')}</button>
-              <button type="button" class="btn btn-ghost btn-xs" id="btn-chat-feedback">★ ${b('Chat Feedback', 'ಪ್ರತಿಕ್ರಿಯೆ')}</button>
+              <button type="button" class="btn btn-outline btn-xs" id="btn-ai-suggest-replies">✨ ${b('AI Replies', 'AI ಉತ್ತರ')}</button>
+              <button type="button" class="btn btn-outline btn-xs" id="btn-ai-summarize-chat">📋 ${b('Summarize', 'ಸಾರಾಂಶ')}</button>
+              <button type="button" class="btn btn-outline btn-xs" id="btn-export-chat-txt">⬇ ${b('Export PII-Safe', 'ರಫ್ತು')}</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-toggle-mute-chat">${mutedSet.has(currentChat.id) ? b('Unmute', 'ಅನ್‌ಮ್ಯೂಟ್') : b('Mute', 'ಮ್ಯೂಟ್')}</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-chat-feedback">★ ${b('Feedback', 'ಪ್ರತಿಕ್ರಿಯೆ')}</button>
             </div>
           </div>
+          ${chatAiNote ? `<div class="alert alert-info" style="margin:6px 12px 0"><span>${esc(chatAiNote)}</span></div>` : ''}
 
           <div class="chat-messages" id="chat-scroll-box">
             ${negHint ? `<div class="alert alert-info" style="margin-bottom:6px"><span>💡 ${esc(negHint.rationale)}</span></div>` : ''}
@@ -152,7 +179,7 @@ export function renderChatView(ctx) {
           </div>
 
           <div class="chat-quick-bar">
-            ${quickReplies.map((qr) => `<button type="button" class="quick-chip chat-quick-btn">${esc(qr)}</button>`).join('')}
+            ${(chatSuggestedReplies.length ? chatSuggestedReplies : quickReplies).map((qr) => `<button type="button" class="quick-chip chat-quick-btn">${esc(qr)}</button>`).join('')}
           </div>
 
           <form class="chat-composer" id="form-chat-send">
@@ -176,6 +203,65 @@ export function bindChatEvents(root, ctx) {
   // Scroll to bottom
   const box = root.querySelector('#chat-scroll-box');
   if (box) box.scrollTop = box.scrollHeight;
+
+  root.querySelectorAll('[data-chat-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => { chatFilterTab = btn.dataset.chatTab; refresh(); });
+  });
+  root.querySelector('#chat-thread-search')?.addEventListener('input', (e) => {
+    chatSearchQuery = e.target.value;
+    refresh();
+  });
+
+  root.querySelector('#btn-toggle-mute-chat')?.addEventListener('click', () => {
+    if (!currentChat) return;
+    const key = `krishiai_muted_chats_${user.uid}`;
+    const list = new Set(JSON.parse(localStorage.getItem(key) || '[]'));
+    if (list.has(currentChat.id)) list.delete(currentChat.id);
+    else list.add(currentChat.id);
+    localStorage.setItem(key, JSON.stringify(Array.from(list)));
+    refresh();
+  });
+
+  root.querySelector('#btn-export-chat-txt')?.addEventListener('click', () => {
+    if (!currentChat) return;
+    const msgs = state.messages.filter((m) => m.chatId === currentChat.id).sort((a, b2) => (a.timestamp || 0) - (b2.timestamp || 0));
+    const redactPii = (str) => String(str || '').replace(/(\+?91[\-\s]?)?\d{10}/g, '[REDACTED_PHONE]').replace(/[a-zA-Z0-9.\-_]+@[a-zA-Z]+/g, '[REDACTED_ID]');
+    const lines = [
+      `KrishiAI Trade Chat Transcript (PII-Sanitized)`,
+      `Listing: ${currentChat.listingTitle}`,
+      `Participants: ${currentChat.farmerName} <-> ${currentChat.buyerName}`,
+      `Exported: ${new Date().toISOString()}`,
+      `----------------------------------------`,
+      ...msgs.map((m) => `[${new Date(m.timestamp).toLocaleString()}] ${m.senderName}: ${redactPii(m.text)}`),
+    ].join('\n');
+    const blob = new Blob([lines], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `krishiai_chat_${currentChat.id}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  root.querySelector('#btn-ai-suggest-replies')?.addEventListener('click', async () => {
+    if (!currentChat) return;
+    try {
+      const msgs = state.messages.filter((m) => m.chatId === currentChat.id).slice(-8).map((m) => `${m.senderName}: ${m.text}`);
+      const r = await getGuardedChatAssist({ mode: 'suggest_replies', role: user.role, listingTitle: currentChat.listingTitle, messages: msgs, lang: getLang() });
+      if (Array.isArray(r.replies)) chatSuggestedReplies = r.replies;
+      refresh();
+    } catch (err) { toast(err.message, 'warn'); }
+  });
+
+  root.querySelector('#btn-ai-summarize-chat')?.addEventListener('click', async () => {
+    if (!currentChat) return;
+    try {
+      const msgs = state.messages.filter((m) => m.chatId === currentChat.id).slice(-15).map((m) => `${m.senderName}: ${m.text}`);
+      const r = await getGuardedChatAssist({ mode: 'summarize', role: user.role, listingTitle: currentChat.listingTitle, messages: msgs, lang: getLang() });
+      chatAiNote = r.summary || '';
+      refresh();
+    } catch (err) { toast(err.message, 'warn'); }
+  });
 
   // Switch threads and clear unread
   root.querySelectorAll('[data-chat-id]').forEach((btn) => {

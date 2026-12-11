@@ -1,11 +1,11 @@
 import { b, t, getLang } from '../i18n.js';
-import { AGRI_IMAGES, icon } from '../data/media.js';
+import { MINIMAL_ILLUSTRATIONS, icon } from '../data/media.js';
 import { speakText } from '../services/ai.js';
 
 const HELP_TOPICS = [
   {
     id: 'register',
-    img: AGRI_IMAGES.farmer,
+    img: MINIMAL_ILLUSTRATIONS.hero,
     enTitle: '1. How to Register (Farmer or Buyer)',
     knTitle: '1. ಖಾತೆ ನೋಂದಣಿ ಮಾಡುವುದು ಹೇಗೆ?',
     enSteps: [
@@ -21,7 +21,7 @@ const HELP_TOPICS = [
   },
   {
     id: 'sell',
-    img: AGRI_IMAGES.paddy,
+    img: MINIMAL_ILLUSTRATIONS.harvest,
     enTitle: '2. How to Sell Crops (7 Easy Steps)',
     knTitle: '2. ಬೆಳೆ ಮಾರಾಟ ಮಾಡುವುದು ಹೇಗೆ? (7 ಸುಲಭ ಹಂತಗಳು)',
     enSteps: [
@@ -37,7 +37,7 @@ const HELP_TOPICS = [
   },
   {
     id: 'buy',
-    img: AGRI_IMAGES.vegetables,
+    img: MINIMAL_ILLUSTRATIONS.harvest,
     enTitle: '3. How to Buy Crops',
     knTitle: '3. ಬೆಳೆಗಳನ್ನು ಖರೀದಿಸುವುದು ಹೇಗೆ?',
     enSteps: [
@@ -53,21 +53,21 @@ const HELP_TOPICS = [
   },
   {
     id: 'mandi',
-    img: AGRI_IMAGES.mandi,
+    img: MINIMAL_ILLUSTRATIONS.mandi,
     enTitle: '4. How to Check Mandi Prices',
     knTitle: '4. ಮಂಡಿ ದರಗಳನ್ನು ನೋಡುವುದು ಹೇಗೆ?',
     enSteps: [
-      'Open "Live Mandi Prices" and add your data.gov.in API key in Setup (or import official Agmarknet JSON).',
-      'Filter by crop or any of the 31 Karnataka districts to see Minimum, Median, and Maximum APMC prices.',
+      'Open "Live Mandi Prices", choose your Commodity and Karnataka District (Nearest Mandi auto-matches).',
+      'Tap "Fetch Prices with Gemini AI" to retrieve verified public APMC reports with source URLs.',
     ],
     knSteps: [
-      '"ಲೈವ್ ಮಂಡಿ ದರಗಳು" ತೆರೆದು ಸೆಟಪ್‌ನಲ್ಲಿ ನಿಮ್ಮ data.gov.in API ಕೀ ಸೇರಿಸಿ.',
-      'ಕರ್ನಾಟಕದ 31 ಜಿಲ್ಲೆಗಳು ಮತ್ತು ಬೆಳೆಗಳ ಪ್ರಕಾರ ಕನಿಷ್ಠ, ಮಧ್ಯಸ್ಥ ಮತ್ತು ಗರಿಷ್ಠ ದರಗಳನ್ನು ನೋಡಿ.',
+      '"ಲೈವ್ ಮಂಡಿ ದರಗಳು" ತೆರೆದು ನಿಮ್ಮ ಬೆಳೆ ಮತ್ತು ಕರ್ನಾಟಕದ ಜಿಲ್ಲೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.',
+      '"Gemini AI ಮೂಲಕ ದರ ಪಡೆಯಿರಿ" ಒತ್ತಿ ದೃಢೀಕೃತ ದರಗಳು ಮತ್ತು ಮೂಲ ಲಿಂಕ್‌ಗಳನ್ನು ನೋಡಿ.',
     ],
   },
   {
     id: 'doctor',
-    img: AGRI_IMAGES.plant_doctor,
+    img: MINIMAL_ILLUSTRATIONS.botanical,
     enTitle: '5. How to Use the AI Crop Doctor',
     knTitle: '5. AI ಬೆಳೆ ವೈದ್ಯರನ್ನು ಬಳಸುವುದು ಹೇಗೆ?',
     enSteps: [
@@ -83,7 +83,7 @@ const HELP_TOPICS = [
   },
   {
     id: 'contact',
-    img: AGRI_IMAGES.wheat_millet,
+    img: MINIMAL_ILLUSTRATIONS.trade,
     enTitle: '6. How to Contact Farmers Safely',
     knTitle: '6. ರೈತರನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಸಂಪರ್ಕಿಸುವುದು ಹೇಗೆ?',
     enSteps: [
@@ -97,7 +97,7 @@ const HELP_TOPICS = [
   },
   {
     id: 'orders',
-    img: AGRI_IMAGES.equipment,
+    img: MINIMAL_ILLUSTRATIONS.tractor,
     enTitle: '7. How to Manage & Track Orders',
     knTitle: '7. ಆರ್ಡರ್‌ಗಳನ್ನು ನಿರ್ವಹಿಸುವುದು ಮತ್ತು ಟ್ರ್ಯಾಕ್ ಮಾಡುವುದು ಹೇಗೆ?',
     enSteps: [
@@ -111,7 +111,7 @@ const HELP_TOPICS = [
   },
   {
     id: 'payment',
-    img: AGRI_IMAGES.schemes,
+    img: MINIMAL_ILLUSTRATIONS.mandi,
     enTitle: '8. How Payment Prototypes Work',
     knTitle: '8. ಪಾವತಿ ಪ್ರೋಟೋಟೈಪ್ ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ?',
     enSteps: [

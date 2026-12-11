@@ -1,12 +1,14 @@
 import { KARNATAKA_DISTRICTS, KARNATAKA_CROPS, getDistrictById, getCropById } from '../data/karnataka.js';
-import { AGRI_IMAGES, getCropImage, icon } from '../data/media.js';
+import { MINIMAL_ILLUSTRATIONS, AGRI_IMAGES, getCropImage, icon } from '../data/media.js';
 import { t, b, getLang } from '../i18n.js';
 import { createDoc, deleteDocItem, getVisiblePhone, advanceOrderStage, pushNotification } from '../services/db.js';
 import { computeSevenDayForecast } from '../services/agmarknet.js';
 import { fetchGeminiMandiPrices, getCachedGeminiMandi, compareListingWithGeminiMandi } from '../services/mandi.js';
-import { startVoiceRecognition } from '../services/ai.js';
+import { startVoiceRecognition, computeBuyerMatchScore, askGemini } from '../services/ai.js';
 import { downloadOrderInvoicePdf } from '../services/pdf.js';
 import { renderOrderTimeline, resolveStageIndex } from '../components/orderTracker.js';
+import { ensureLeaflet } from '../services/logistics.js';
+import { extrasUi, renderExtrasView, bindExtrasEvents, ensureWeatherLoaded } from './extras.js';
 
 let buyerUi = {
   search: '',
@@ -23,6 +25,9 @@ let buyerUi = {
   bulkCrop: 'ragi',
   bulkQty: 80,
   forecastCrop: 'ragi',
+  compareIds: [],
+  aiBulkTip: '',
+  aiBulkLoading: false,
 };
 
 function esc(s) {
@@ -34,6 +39,8 @@ export function renderBuyerView(view, ctx) {
   switch (view) {
     case 'buyer_dashboard': return renderBuyerDashboard(user, state);
     case 'marketplace': return renderMarketplace(user, state);
+    case 'buyer_map': return renderBuyerMap(user, state);
+    case 'cart': return renderBuyerCart(user, state);
     case 'best_deals': return renderBestDeals(state);
     case 'bulk_procurement': return renderBulkProcurement(user, state);
     case 'orders': return renderOrders(user, state, false);
@@ -42,6 +49,13 @@ export function renderBuyerView(view, ctx) {
     case 'price_forecast': return renderPriceForecast();
     case 'analytics': return renderPurchaseAnalytics(user, state);
     case 'wishlist': return renderWishlist(user, state);
+    case 'buyer_demands':
+    case 'community_hub':
+    case 'logistics_hub':
+    case 'quality_tools':
+    case 'weather_advisory':
+    case 'demo_wallet':
+      return renderExtrasView(view, ctx);
     default: return renderBuyerDashboard(user, state);
   }
 }
@@ -53,17 +67,32 @@ function renderBuyerDashboard(user, state) {
   const farmersCount = state.users.filter((u) => u.role === 'farmer').length;
 
   const cards = [
-    { nav: 'marketplace', img: AGRI_IMAGES.paddy, ic: 'store', title: b('1. Explore Crops', '1. ಬೆಳೆಗಳನ್ನು ನೋಡಿ'), desc: b(`Browse ${activeListings.length} live farm lots across 31 districts.`, `31 ಜಿಲ್ಲೆಗಳಿಂದ ${activeListings.length} ನೈಜ ಬೆಳೆ ಪಟ್ಟಿಗಳನ್ನು ನೋಡಿ.`), cta: b('Browse Marketplace', 'ಮಾರುಕಟ್ಟೆ ತೆರೆಯಿರಿ') },
-    { nav: 'best_deals', img: AGRI_IMAGES.mandi, ic: 'badge-percent', title: b('2. Find Best Deals', '2. ಉತ್ತಮ ದರ ಹುಡುಕಿ'), desc: b('Compare farmer prices directly with APMC medians.', 'APMC ಮಂಡಿ ದರಗಳೊಂದಿಗೆ ರೈತರ ದರ ಹೋಲಿಸಿ.'), cta: b('Compare Prices', 'ದರ ಹೋಲಿಸಿ') },
-    { nav: 'orders', img: AGRI_IMAGES.equipment, ic: 'truck', title: b('3. My Orders & Tracking', '3. ನನ್ನ ಆರ್ಡರ್‌ಗಳು'), desc: b(`Track ${myOrders.length} active purchase request(s) & 8-stage progress.`, `${myOrders.length} ಆರ್ಡರ್‌ಗಳ 8-ಹಂತದ ಪ್ರಗತಿಯನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.`), cta: b('Track My Orders', 'ಆರ್ಡರ್ ನೋಡಿ') },
-    { nav: 'bulk_procurement', img: AGRI_IMAGES.sugarcane, ic: 'layers', title: b('4. Buy Crops in Bulk', '4. ದೊಡ್ಡ ಪ್ರಮಾಣದ ಖರೀದಿ'), desc: b('Automatically split large orders across multiple farmers.', 'ದೊಡ್ಡ ಪ್ರಮಾಣದ ಖರೀದಿಯನ್ನು ಬಹು ರೈತರಿಗೆ ವಿಭಜಿಸಿ.'), cta: b('Split Bulk Order', 'ಸಗಟು ಖರೀದಿ') },
-    { nav: 'wishlist', img: AGRI_IMAGES.fruits, ic: 'heart', title: b('5. Favourite Products', '5. ಮೆಚ್ಚಿನ ಬೆಳೆಗಳು'), desc: b(`View your ${myWish.length} saved crop listing(s).`, `ನೀವು ಉಳಿಸಿದ ${myWish.length} ಮೆಚ್ಚಿನ ಬೆಳೆಗಳನ್ನು ನೋಡಿ.`), cta: b('View Favourites', 'ಮೆಚ್ಚಿನ ಪಟ್ಟಿ') },
-    { nav: 'find_farmers', img: AGRI_IMAGES.farmer, ic: 'users', title: b('6. Find Farmers', '6. ರೈತರನ್ನು ಹುಡುಕಿ'), desc: b(`Connect directly with ${farmersCount} registered Karnataka farmers.`, `${farmersCount} ನೋಂದಾಯಿತ ಕರ್ನಾಟಕದ ರೈತರೊಂದಿಗೆ ಸಂಪರ್ಕಿಸಿ.`), cta: b('Find Farmers', 'ರೈತರ ಪಟ್ಟಿ') },
-    { nav: 'mandi_prices', img: AGRI_IMAGES.wheat_millet, ic: 'trending-up', title: b('7. Live Market Prices', '7. ಲೈವ್ ಮಾರುಕಟ್ಟೆ ದರ'), desc: b('Check real-time APMC prices verified via Gemini AI Google Search.', 'Gemini AI ಮೂಲಕ ನೈಜ APMC ಮಂಡಿ ದರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.'), cta: b('View Mandi Rates', 'ಮಂಡಿ ದರ ನೋಡಿ') },
-    { nav: 'analytics', img: AGRI_IMAGES.vegetables, ic: 'bar-chart-3', title: b('8. Price & Sales Report', '8. ದರ ಮತ್ತು ಖರೀದಿ ವರದಿ'), desc: b('View spending summary and download PDF order receipts.', 'ಒಟ್ಟು ಖರೀದಿ ವರದಿ ಮತ್ತು PDF ರಶೀದಿಗಳನ್ನು ಪಡೆಯಿರಿ.'), cta: b('View Reports', 'ವರದಿ ನೋಡಿ') },
-    { nav: 'chat', img: AGRI_IMAGES.tomato, ic: 'message-square', title: b('9. Messages', '9. ಸಂದೇಶಗಳು'), desc: b('Negotiate prices and discuss pickup directly with farmers.', 'ರೈತರೊಂದಿಗೆ ದರ ಮತ್ತು ಸಾಗಾಟದ ಬಗ್ಗೆ ನೇರವಾಗಿ ಮಾತನಾಡಿ.'), cta: b('Open Messages', 'ಸಂದೇಶ ತೆರೆಯಿರಿ') },
-    { nav: 'purchase_history', img: AGRI_IMAGES.land, ic: 'history', title: b('10. Purchase History', '10. ಖರೀದಿ ಇತಿಹಾಸ'), desc: b('Review completed orders, payment receipts, and ratings.', 'ಪೂರ್ಣಗೊಂಡ ಆರ್ಡರ್‌ಗಳು ಮತ್ತು ರಶೀದಿಗಳನ್ನು ನೋಡಿ.'), cta: b('View History', 'ಇತಿಹಾಸ ನೋಡಿ') },
+    { nav: 'marketplace', img: MINIMAL_ILLUSTRATIONS.harvest, ic: 'store', title: b('1. Explore Crops', '1. ಬೆಳೆಗಳನ್ನು ನೋಡಿ'), desc: b(`Browse ${activeListings.length} live farm lots across 31 districts.`, `31 ಜಿಲ್ಲೆಗಳಿಂದ ${activeListings.length} ನೈಜ ಬೆಳೆ ಪಟ್ಟಿಗಳನ್ನು ನೋಡಿ.`), cta: b('Browse Marketplace', 'ಮಾರುಕಟ್ಟೆ ತೆರೆಯಿರಿ') },
+    { nav: 'best_deals', img: MINIMAL_ILLUSTRATIONS.mandi, ic: 'badge-percent', title: b('2. Find Best Deals', '2. ಉತ್ತಮ ದರ ಹುಡುಕಿ'), desc: b('Compare farmer prices directly with APMC medians.', 'APMC ಮಂಡಿ ದರಗಳೊಂದಿಗೆ ರೈತರ ದರ ಹೋಲಿಸಿ.'), cta: b('Compare Prices', 'ದರ ಹೋಲಿಸಿ') },
+    { nav: 'orders', img: MINIMAL_ILLUSTRATIONS.tractor, ic: 'truck', title: b('3. My Orders & Tracking', '3. ನನ್ನ ಆರ್ಡರ್‌ಗಳು'), desc: b(`Track ${myOrders.length} active purchase request(s) & 8-stage progress.`, `${myOrders.length} ಆರ್ಡರ್‌ಗಳ 8-ಹಂತದ ಪ್ರಗತಿಯನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.`), cta: b('Track My Orders', 'ಆರ್ಡರ್ ನೋಡಿ') },
+    { nav: 'bulk_procurement', img: MINIMAL_ILLUSTRATIONS.mandi, ic: 'layers', title: b('4. Buy Crops in Bulk', '4. ದೊಡ್ಡ ಪ್ರಮಾಣದ ಖರೀದಿ'), desc: b('Automatically split large orders across multiple farmers.', 'ದೊಡ್ಡ ಪ್ರಮಾಣದ ಖರೀದಿಯನ್ನು ಬಹು ರೈತರಿಗೆ ವಿಭಜಿಸಿ.'), cta: b('Split Bulk Order', 'ಸಗಟು ಖರೀದಿ') },
+    { nav: 'wishlist', img: MINIMAL_ILLUSTRATIONS.harvest, ic: 'heart', title: b('5. Favourite Products', '5. ಮೆಚ್ಚಿನ ಬೆಳೆಗಳು'), desc: b(`View your ${myWish.length} saved crop listing(s).`, `ನೀವು ಉಳಿಸಿದ ${myWish.length} ಮೆಚ್ಚಿನ ಬೆಳೆಗಳನ್ನು ನೋಡಿ.`), cta: b('View Favourites', 'ಮೆಚ್ಚಿನ ಪಟ್ಟಿ') },
+    { nav: 'find_farmers', img: MINIMAL_ILLUSTRATIONS.hero, ic: 'users', title: b('6. Find Farmers', '6. ರೈತರನ್ನು ಹುಡುಕಿ'), desc: b(`Connect directly with ${farmersCount} registered Karnataka farmers.`, `${farmersCount} ನೋಂದಾಯಿತ ಕರ್ನಾಟಕದ ರೈತರೊಂದಿಗೆ ಸಂಪರ್ಕಿಸಿ.`), cta: b('Find Farmers', 'ರೈತರ ಪಟ್ಟಿ') },
+    { nav: 'mandi_prices', img: MINIMAL_ILLUSTRATIONS.mandi, ic: 'trending-up', title: b('7. Live Market Prices', '7. ಲೈವ್ ಮಾರುಕಟ್ಟೆ ದರ'), desc: b('Check real-time APMC prices verified via Gemini AI Google Search.', 'Gemini AI ಮೂಲಕ ನೈಜ APMC ಮಂಡಿ ದರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.'), cta: b('View Mandi Rates', 'ಮಂಡಿ ದರ ನೋಡಿ') },
+    { nav: 'analytics', img: MINIMAL_ILLUSTRATIONS.botanical, ic: 'bar-chart-3', title: b('8. Price & Sales Report', '8. ದರ ಮತ್ತು ಖರೀದಿ ವರದಿ'), desc: b('View spending summary and download PDF order receipts.', 'ಒಟ್ಟು ಖರೀದಿ ವರದಿ ಮತ್ತು PDF ರಶೀದಿಗಳನ್ನು ಪಡೆಯಿರಿ.'), cta: b('View Reports', 'ವರದಿ ನೋಡಿ') },
+    { nav: 'chat', img: MINIMAL_ILLUSTRATIONS.trade, ic: 'message-square', title: b('9. Messages', '9. ಸಂದೇಶಗಳು'), desc: b('Negotiate prices and discuss pickup directly with farmers.', 'ರೈತರೊಂದಿಗೆ ದರ ಮತ್ತು ಸಾಗಾಟದ ಬಗ್ಗೆ ನೇರವಾಗಿ ಮಾತನಾಡಿ.'), cta: b('Open Messages', 'ಸಂದೇಶ ತೆರೆಯಿರಿ') },
+    { nav: 'purchase_history', img: MINIMAL_ILLUSTRATIONS.trade, ic: 'history', title: b('10. Purchase History', '10. ಖರೀದಿ ಇತಿಹಾಸ'), desc: b('Review completed orders, payment receipts, and ratings.', 'ಪೂರ್ಣಗೊಂಡ ಆರ್ಡರ್‌ಗಳು ಮತ್ತು ರಶೀದಿಗಳನ್ನು ನೋಡಿ.'), cta: b('View History', 'ಇತಿಹಾಸ ನೋಡಿ') },
+    { nav: 'buyer_map', img: MINIMAL_ILLUSTRATIONS.tractor, ic: 'map-pin', title: b('11. Interactive Farm Map', '11. ನಕ್ಷೆ ಮತ್ತು ಹತ್ತಿರದ ರೈತರು'), desc: b('Locate active farmer crop lots and APMCs across Karnataka on live GIS map.', 'ನಕ್ಷೆಯಲ್ಲಿ ಹತ್ತಿರದ ರೈತರ ಬೆಳೆ ಪಟ್ಟಿಗಳನ್ನು ಹುಡುಕಿ.'), cta: b('Open Map', 'ನಕ್ಷೆ ತೆರೆಯಿರಿ') },
+    { nav: 'cart', img: MINIMAL_ILLUSTRATIONS.harvest, ic: 'shopping-cart', title: b('12. Multi-Lot Procurement Cart', '12. ಖರೀದಿ ಬುಟ್ಟಿ (Cart)'), desc: b(`${(state.cart || []).filter((c) => c.buyerId === user.uid).length} lot(s) queued for bulk purchase request.`, 'ಬಹು ಬೆಳೆ ಪಟ್ಟಿಗಳನ್ನು ಒಟ್ಟಿಗೆ ಖರೀದಿಗೆ ವಿನಂತಿಸಿ.'), cta: b('Open Cart', 'ಬುಟ್ಟಿ ತೆರೆಯಿರಿ') },
+    { nav: 'buyer_demands', img: MINIMAL_ILLUSTRATIONS.trade, ic: 'megaphone', title: b('13. Post Crop Requirements', '13. ಬೆಳೆ ಬೇಡಿಕೆ ಪ್ರಕಟಿಸಿ'), desc: b('Publish what you want to buy and receive competitive farmer quotes directly.', 'ನಿಮ್ಮ ಬೇಡಿಕೆಯನ್ನು ಪ್ರಕಟಿಸಿ ರೈತರಿಂದ ನೇರ ದರ ಪ್ರಸ್ತಾವನೆ ಪಡೆಯಿರಿ.'), cta: b('Manage Demands', 'ಬೇಡಿಕೆಗಳು') },
+    { nav: 'logistics_hub', img: MINIMAL_ILLUSTRATIONS.tractor, ic: 'truck', title: b('14. Cold Storage, Transport & QR', '14. ಗೋದಾಮು, ಸಾಗಾಟ ಮತ್ತು QR'), desc: b('Search nearby cold storages on OSM, book trucks & verify lot traceability QR.', 'ಶೀತಲ ಗೃಹ ಹುಡುಕಿ, ಸಾಗಾಟ ಬುಕ್ ಮಾಡಿ ಮತ್ತು QR ಪತ್ತೆ ಪರಿಶೀಲಿಸಿ.'), cta: b('Open Logistics', 'ಲಾಜಿಸ್ಟಿಕ್ಸ್') },
+    { nav: 'demo_wallet', img: MINIMAL_ILLUSTRATIONS.mandi, ic: 'wallet', title: b('15. Payments & Escrow (Demo)', '15. ಪಾವತಿ ಮತ್ತು ಎಸ್ಕ್ರೋ (ಡೆಮೊ)'), desc: b('Review prototype transaction ledger & escrow flow Explainer (No real money).', 'ಡೆಮೊ ಪಾವತಿ ವಿವರ ಮತ್ತು ರಶೀದಿಗಳನ್ನು ನೋಡಿ.'), cta: b('Open Ledger', 'ಲೆಡ್ಜರ್ ನೋಡಿ') },
   ];
+
+  const dealMatches = activeListings
+    .map((l) => ({ listing: l, cmp: compareListingWithGeminiMandi(l, buyerUi.mandiRecords) }))
+    .filter((x) => x.cmp.comparable)
+    .sort((a, b2) => a.cmp.pct - b2.cmp.pct);
+  const topDeal = dealMatches[0] || null;
+  const cachedMandi = getCachedGeminiMandi();
+  const totalOrderSpend = myOrders
+    .filter((o) => o.status !== 'rejected')
+    .reduce((sum, o) => sum + Number(o.totalAmount || (Number(o.offeredPricePerQtl || 0) * Number(o.quantityQtl || 0))), 0);
 
   return `
     <section class="app-welcome-banner">
@@ -71,11 +100,58 @@ function renderBuyerDashboard(user, state) {
         <h2>${b(`Welcome, ${user.name}`, `ಸ್ವಾಗತ, ${user.name}`)}</h2>
         <p>${b('Buy directly from Karnataka farmers with transparent 8-stage tracking and real APMC price benchmarks.', 'ರೈತರಿಂದ ನೇರವಾಗಿ ಬೆಳೆ ಖರೀದಿಸಿ ಮತ್ತು ಪ್ರತಿಯೊಂದು ಆರ್ಡರ್‌ನ್ನು ನೇರವಾಗಿ ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.')}</p>
       </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button type="button" class="btn btn-secondary btn-lg" data-nav="marketplace">${icon('store')} ${b('Explore Crops', 'ಬೆಳೆಗಳನ್ನು ನೋಡಿ')}</button>
-        <button type="button" class="btn btn-outline btn-lg" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.4)" data-nav="help">${icon('help-circle')} ${t('help_btn')}</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-primary btn-lg" data-nav="marketplace">${icon('store')} ${b('Explore Crops', 'ಬೆಳೆಗಳನ್ನು ನೋಡಿ')}</button>
+        <button type="button" class="btn btn-secondary btn-lg" data-nav="cart">${icon('shopping-cart')} ${b('Cart', 'ಬುಟ್ಟಿ')} (${(state.cart || []).filter((c) => c.buyerId === user.uid).length})</button>
+        <button type="button" class="btn btn-outline btn-lg" data-nav="help">${icon('help-circle')} ${t('help_btn')}</button>
       </div>
     </section>
+
+    <section class="stats-grid" aria-label="${b('Procurement Summary', 'ಖರೀದಿ ಸಾರಾಂಶ')}">
+      <article class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">${b('Available Crops', 'ಲಭ್ಯ ಬೆಳೆಗಳು')}</span>
+          <span class="stat-badge stat-badge-green">${icon('store')}</span>
+        </div>
+        <div class="stat-value">${activeListings.length}</div>
+        <div class="stat-meta">${farmersCount} ${b('registered farmers', 'ನೋಂದಾಯಿತ ರೈತರು')}</div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">${b('My Orders', 'ನನ್ನ ಆರ್ಡರ್')}</span>
+          <span class="stat-badge stat-badge-blue">${icon('truck')}</span>
+        </div>
+        <div class="stat-value">${myOrders.length}</div>
+        <div class="stat-meta">${b('Tracked live requests', 'ಪ್ರಗತಿಯಲ್ಲಿರುವ ಆರ್ಡರ್')}</div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">${b('Favourites', 'ಮೆಚ್ಚಿನ ಪಟ್ಟಿ')}</span>
+          <span class="stat-badge stat-badge-amber">${icon('heart')}</span>
+        </div>
+        <div class="stat-value">${myWish.length}</div>
+        <div class="stat-meta">${b('Saved watchlisted lots', 'ಉಳಿಸಿದ ಬೆಳೆ ಪಟ್ಟಿ')}</div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">${b('Order Volume', 'ಒಟ್ಟು ಖರೀದಿ')}</span>
+          <span class="stat-badge stat-badge-ink">${icon('indian-rupee')}</span>
+        </div>
+        <div class="stat-value">${totalOrderSpend > 0 ? `₹${Math.round(totalOrderSpend).toLocaleString('en-IN')}` : '₹0'}</div>
+        <div class="stat-meta">${b('Active + completed orders', 'ನೈಜ ಆರ್ಡರ್ ಮೌಲ್ಯ')}</div>
+      </article>
+    </section>
+
+    ${topDeal ? `
+      <section class="alert alert-info" style="margin-bottom:24px;justify-content:space-between;align-items:center;flex-wrap:wrap">
+        <span><strong>${b('Best Deal Spotlight (Verified vs APMC):', 'ಉತ್ತಮ ದರ (APMC ಹೋಲಿಕೆ):')}</strong> ${esc(topDeal.listing.cropName)} by ${esc(topDeal.listing.farmerName)} @ <strong class="mono">₹${topDeal.listing.pricePerQuintal}/qtl</strong> (${topDeal.cmp.pct}% vs APMC ₹${topDeal.cmp.mandiMedian})</span>
+        <button type="button" class="btn btn-primary btn-xs" data-nav="best_deals">${b('Inspect Deals', 'ದರ ಹೋಲಿಸಿ')}</button>
+      </section>
+    ` : cachedMandi?.summary?.modalPrice ? `
+      <section class="card" style="margin-bottom:24px">
+        <strong>${b('Latest Grounded Mandi Benchmark:', 'ಇತ್ತೀಚಿನ ಮಂಡಿ ದರ:')}</strong> ${esc(cachedMandi.query?.commodity || '')} @ ${esc(cachedMandi.nearestMandi?.name || '')} — Modal <strong class="mono">₹${cachedMandi.summary.modalPrice}/qtl</strong>
+      </section>
+    ` : ''}
 
     <section class="feature-box-grid">
       ${cards.map((c) => `
@@ -122,14 +198,17 @@ function renderListingCard(l, user, state) {
   const dist = getDistrictById(l.district);
   const farmer = state.users.find((u) => u.uid === l.farmerId);
   const wished = state.wishlist.some((w) => w.userId === user.uid && w.listingId === l.id);
+  const inCart = (state.cart || []).some((c) => c.buyerId === user.uid && c.listingId === l.id);
+  const compared = buyerUi.compareIds.includes(l.id);
   const perKg = (Number(l.pricePerQuintal) / 100).toFixed(2);
   const cmp = buyerUi.mandiRecords.length ? compareListingWithGeminiMandi(l, buyerUi.mandiRecords) : null;
+  const match = computeBuyerMatchScore(l, user, state.users, cmp?.comparable ? cmp.mandiMedian : null);
 
   return `
     <article class="listing-card">
       <div class="listing-media">
         <img src="${esc(l.imageUrl)}" alt="${esc(l.cropName)}" />
-        <span class="listing-grade-pill">${esc(l.quality)}</span>
+        <span class="listing-grade-pill">${esc(l.quality)} • ${match.score}% Fit</span>
         <button type="button" class="listing-wish-btn" data-action="toggle-wish" data-id="${l.id}" aria-label="Save to favourites">${wished ? '♥' : '♡'}</button>
       </div>
       <div class="listing-body">
@@ -137,7 +216,7 @@ function renderListingCard(l, user, state) {
           <h4>${esc(l.cropName)}</h4>
           <span class="badge ${farmer?.trustScore ? 'badge-green' : 'badge-gray'}">${farmer?.trustScore ? `${Number(farmer.trustScore).toFixed(1)} ★` : b('New', 'ಹೊಸ')}</span>
         </div>
-        <div class="muted">${icon('map-pin')} ${esc(b(dist.en, dist.kn))}, ${esc(l.taluk)} • ${esc(l.farmerName)}</div>
+        <div class="muted">${icon('map-pin')} ${esc(b(dist.en, dist.kn))}, ${esc(l.taluk)} (${match.distanceKm} km) • ${esc(l.farmerName)}</div>
         <div style="display:flex;justify-content:space-between;align-items:baseline">
           <div>
             <span class="listing-price">₹${Number(l.pricePerQuintal).toLocaleString('en-IN')}<span class="muted" style="font-weight:500">/qtl</span></span>
@@ -146,8 +225,10 @@ function renderListingCard(l, user, state) {
           <span class="mono" style="font-weight:700">${l.quantityQuintal} qtl</span>
         </div>
         ${cmp?.comparable ? `<div class="badge ${cmp.verdict === 'below_mandi' ? 'badge-green' : cmp.verdict === 'fair_market' ? 'badge-blue' : 'badge-amber'}">${cmp.pct > 0 ? `+${cmp.pct}%` : `${cmp.pct}%`} vs APMC ₹${cmp.mandiMedian}</div>` : ''}
-        <div class="listing-actions">
-          <button type="button" class="btn btn-primary btn-block" data-action="view-listing-details" data-id="${l.id}">${b('View Details & Buy', 'ವಿವರ ನೋಡಿ ಮತ್ತು ಖರೀದಿಸಿ')}</button>
+        <div class="listing-actions" style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary btn-sm" style="flex:1" data-action="view-listing-details" data-id="${l.id}">${b('Details & Buy', 'ಖರೀದಿಸಿ')}</button>
+          <button type="button" class="btn ${inCart ? 'btn-secondary' : 'btn-outline'} btn-sm" data-action="add-to-cart" data-id="${l.id}">${inCart ? b('In Cart', 'ಬುಟ್ಟಿಯಲ್ಲಿದೆ') : b('+ Cart', '+ ಬುಟ್ಟಿ')}</button>
+          <button type="button" class="btn ${compared ? 'btn-secondary' : 'btn-ghost'} btn-xs" data-action="toggle-compare" data-id="${l.id}">${compared ? '✓ Compare' : 'Compare'}</button>
         </div>
       </div>
     </article>
@@ -158,7 +239,7 @@ function renderMarketplace(user, state) {
   const filtered = getFilteredListings(state);
   const selectedDist = buyerUi.district ? getDistrictById(buyerUi.district) : null;
   const catCards = [
-    { id: '', cat: '', img: AGRI_IMAGES.harvesting, label: b('All Crops', 'ಎಲ್ಲಾ ಬೆಳೆಗಳು') },
+    { id: '', cat: '', img: MINIMAL_ILLUSTRATIONS.harvest, label: b('All Crops', 'ಎಲ್ಲಾ ಬೆಳೆಗಳು') },
     { id: 'paddy', cat: '', img: AGRI_IMAGES.paddy, label: b('Rice / Paddy', 'ಭತ್ತ / ಅಕ್ಕಿ') },
     { id: 'ragi', cat: '', img: AGRI_IMAGES.ragi, label: b('Ragi / Millets', 'ರಾಗಿ / ಸಿರಿಧಾನ್ಯ') },
     { id: 'maize', cat: '', img: AGRI_IMAGES.maize, label: b('Maize', 'ಮೆಕ್ಕೆಜೋಳ') },
@@ -206,11 +287,87 @@ function renderMarketplace(user, state) {
 
     <div class="listings-grid">
       ${filtered.map((l) => renderListingCard(l, user, state)).join('') || `
-        <div class="card" style="grid-column:1/-1;text-align:center;padding:30px">
-          <img src="${AGRI_IMAGES.paddy}" alt="No crops" style="width:220px;border-radius:14px;margin-bottom:12px" />
+        <div class="card" style="grid-column:1/-1;text-align:center;padding:32px">
+          <img src="${MINIMAL_ILLUSTRATIONS.harvest}" alt="No crops" style="width:192px;height:192px;object-fit:contain;margin:0 auto 16px;display:block" />
           <p class="muted">${b('No active crop listings found right now. Farmers will appear here as soon as they publish crops.', 'ಪ್ರಸ್ತುತ ಯಾವುದೇ ಸಕ್ರಿಯ ಬೆಳೆ ಪಟ್ಟಿಗಳಿಲ್ಲ. ರೈತರು ಬೆಳೆ ಪ್ರಕಟಿಸಿದ ತಕ್ಷಣ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.')}</p>
         </div>
       `}
+    </div>
+
+    ${buyerUi.compareIds.length ? `
+      <div class="compare-float-bar">
+        <span><strong>${buyerUi.compareIds.length}</strong> ${b('crop lot(s) selected for side-by-side comparison', 'ಬೆಳೆ ಪಟ್ಟಿಗಳನ್ನು ಹೋಲಿಕೆಗೆ ಆರಿಸಲಾಗಿದೆ')}</span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-compare">${b('Compare Side-by-Side', 'ಹೋಲಿಕೆ ನೋಡಿ')}</button>
+          <button type="button" class="btn btn-outline btn-xs" style="color:#fff;border-color:rgba(255,255,255,0.4)" id="btn-clear-compare">${b('Clear', 'ತೆಗೆದುಹಾಕಿ')}</button>
+        </div>
+      </div>
+    ` : ''}
+  `;
+}
+
+function renderBuyerMap(user, state) {
+  const active = (state.listings || []).filter((l) => l.status === 'active');
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${b('Interactive Karnataka Farmer & Crop Map', 'ಕರ್ನಾಟಕ ರೈತರು ಮತ್ತು ಬೆಳೆಗಳ ನಕ್ಷೆ')}</h3>
+          <p class="muted">${b('Real OpenStreetMap view plotting active farmer crop lots and nearby APMCs.', 'ಸಕ್ರಿಯ ರೈತ ಪಟ್ಟಿಗಳು ಮತ್ತು APMC ಕೇಂದ್ರಗಳ ನಕ್ಷೆ.')}</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-nav="marketplace">${b('List View', 'ಪಟ್ಟಿ ನೋಡಿ')}</button>
+      </div>
+      <div id="buyer-leaflet-map" class="leaflet-map-box" style="margin-bottom:16px"></div>
+      <div class="grid-3">
+        ${active.slice(0, 9).map((l) => {
+          const dist = getDistrictById(l.district);
+          const match = computeBuyerMatchScore(l, user, state.users);
+          return `
+            <div class="card" style="background:var(--bg-canvas)">
+              <strong>${esc(l.cropName)}</strong> <span class="badge badge-green">${match.score}% Fit</span>
+              <div class="muted">${esc(b(dist.en, dist.kn))}, ${esc(l.taluk)} (${match.distanceKm} km)</div>
+              <div class="mono" style="font-weight:700;margin:6px 0">₹${l.pricePerQuintal}/qtl • ${l.quantityQuintal} qtl</div>
+              <button type="button" class="btn btn-primary btn-xs" data-action="view-listing-details" data-id="${l.id}">${b('Inspect & Buy', 'ಖರೀದಿಸಿ')}</button>
+            </div>
+          `;
+        }).join('') || `<p class="muted">${b('No active listings to plot on map yet.', 'ನಕ್ಷೆಯಲ್ಲಿ ತೋರಿಸಲು ಇನ್ನೂ ಸಕ್ರಿಯ ಪಟ್ಟಿಗಳಿಲ್ಲ.')}</p>`}
+      </div>
+    </div>
+  `;
+}
+
+function renderBuyerCart(user, state) {
+  const myCart = (state.cart || []).filter((c) => c.buyerId === user.uid);
+  const rows = myCart
+    .map((ci) => {
+      const listing = state.listings.find((l) => l.id === ci.listingId && l.status === 'active');
+      return listing ? { cartItem: ci, listing } : null;
+    })
+    .filter(Boolean);
+  const grandTotal = rows.reduce((s, r) => s + Number(r.cartItem.quantityQtl) * Number(r.listing.pricePerQuintal), 0);
+
+  return `
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">${b('Multi-Lot Procurement Cart', 'ಖರೀದಿ ಬುಟ್ಟಿ (Cart)')} (${rows.length})</h3>
+        ${rows.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-checkout-cart">${b('Submit All Purchase Requests', 'ಎಲ್ಲ ಖರೀದಿ ವಿನಂತಿಗಳನ್ನು ಕಳುಹಿಸಿ')} (₹${grandTotal.toLocaleString('en-IN')})</button>` : ''}
+      </div>
+      ${rows.length ? `
+        <div class="table-wrap"><table>
+          <thead><tr><th>Crop & Farmer</th><th>Rate / Qtl</th><th>Qty (Qtl)</th><th>Line Total</th><th>Action</th></tr></thead>
+          <tbody>
+            ${rows.map(({ cartItem, listing }) => `
+              <tr>
+                <td><strong>${esc(listing.cropName)}</strong><div class="muted">${esc(listing.farmerName)} • ${esc(getDistrictById(listing.district).en)} (max ${listing.quantityQuintal} qtl)</div></td>
+                <td class="mono">₹${Number(listing.pricePerQuintal).toLocaleString('en-IN')}</td>
+                <td><input type="number" class="cart-qty-input" data-cart-id="${cartItem.id}" value="${cartItem.quantityQtl}" min="1" max="${listing.quantityQuintal}" style="width:90px;min-height:36px" /></td>
+                <td class="mono"><strong>₹${(Number(cartItem.quantityQtl) * Number(listing.pricePerQuintal)).toLocaleString('en-IN')}</strong></td>
+                <td><button type="button" class="btn btn-danger btn-xs" data-action="remove-cart" data-id="${cartItem.id}">&times;</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>
+      ` : `<p class="muted">${b('Your cart is empty. Click "+ Cart" on any crop listing in Explore Crops.', 'ನಿಮ್ಮ ಬುಟ್ಟಿ ಖಾಲಿ ಇದೆ. ಬೆಳೆ ಪಟ್ಟಿಗಳ ಮೇಲೆ "+ Cart" ಒತ್ತಿ ಸೇರಿಸಿ.')}</p>`}
     </div>
   `;
 }
@@ -299,6 +456,12 @@ function renderBulkProcurement(user, state) {
         <div class="alert alert-info"><span>Allocated <strong class="mono">${totalAllocated} qtl</strong> across <strong>${allocation.length}</strong> lot(s). Total: <strong class="mono">₹${totalCost.toLocaleString('en-IN')}</strong></span></div>
         <button type="button" class="btn btn-primary" id="btn-submit-bulk">${b('Send Bulk Purchase Requests', 'ಸಗಟು ಖರೀದಿ ವಿನಂತಿ ಕಳುಹಿಸಿ')}</button>
       ` : `<p class="muted">${b('No active lots found for this crop.', 'ಈ ಬೆಳೆಗೆ ಸಕ್ರಿಯ ಪಟ್ಟಿಗಳಿಲ್ಲ.')}</p>`}
+      <hr style="border:none;border-top:1px solid var(--border-hairline);margin:18px 0" />
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+        <h4>${b('Gemini AI Procurement Strategy & Sourcing Tips', 'Gemini AI ಖರೀದಿ ಸಲಹೆ')}</h4>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-gen-bulk-tip" ${buyerUi.aiBulkLoading ? 'disabled' : ''}>${icon('sparkles')} ${buyerUi.aiBulkLoading ? b('Analysing...', 'ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ...') : b('Generate Sourcing Advice', 'AI ಸಲಹೆ ಪಡೆಯಿರಿ')}</button>
+      </div>
+      ${buyerUi.aiBulkTip ? `<div class="card" style="background:var(--bg-canvas)">${esc(buyerUi.aiBulkTip)}</div>` : `<p class="muted">${b('Uses central backend Gemini AI with your actual active Karnataka lot supply to suggest smart split-lot negotiation.', 'ಲಭ್ಯವಿರುವ ನೈಜ ರೈತ ಪಟ್ಟಿಗಳ ಆಧಾರದ ಮೇಲೆ ಖರೀದಿ ಸಲಹೆ ನೀಡುತ್ತದೆ.')}</p>`}
     </div>
   `;
 }
@@ -366,13 +529,51 @@ function renderPurchaseAnalytics(user, state) {
   const valid = state.orders.filter((o) => o.buyerId === user.uid && o.status !== 'rejected');
   const totalSpend = valid.reduce((s, o) => s + Number(o.totalAmount || 0), 0);
   const totalQtl = valid.reduce((s, o) => s + Number(o.quantityQuintal || 0), 0);
+
+  // Real Crop Spend Breakdown from actual orders (zero synthetic 10% savings or fake trends)
+  const cropMap = new Map();
+  let verifiedSavings = 0;
+  let comparedOrders = 0;
+  for (const o of valid) {
+    if (!cropMap.has(o.cropName)) cropMap.set(o.cropName, { qtl: 0, spend: 0 });
+    const row = cropMap.get(o.cropName);
+    row.qtl += Number(o.quantityQuintal || 0);
+    row.spend += Number(o.totalAmount || 0);
+
+    const cmp = buyerUi.mandiRecords.length ? compareListingWithGeminiMandi({ cropId: o.cropId, cropName: o.cropName, pricePerQuintal: o.offeredPricePerQuintal }, buyerUi.mandiRecords) : null;
+    if (cmp?.comparable) {
+      verifiedSavings += (cmp.mandiMedian - Number(o.offeredPricePerQuintal)) * Number(o.quantityQuintal);
+      comparedOrders++;
+    }
+  }
+
   return `
     <div class="stats-grid">
       <div class="stat-card"><div class="stat-label">${b('Total Volume', 'ಒಟ್ಟು ಪ್ರಮಾಣ')}</div><div class="stat-value">${totalQtl} qtl</div></div>
       <div class="stat-card"><div class="stat-label">${b('Total Order Value', 'ಒಟ್ಟು ಮೌಲ್ಯ')}</div><div class="stat-value">₹${totalSpend.toLocaleString('en-IN')}</div></div>
       <div class="stat-card"><div class="stat-label">${b('Average Price', 'ಸರಾಸರಿ ದರ')}</div><div class="stat-value">${totalQtl ? `₹${Math.round(totalSpend / totalQtl)}` : '—'}</div></div>
-      <div class="stat-card"><div class="stat-label">${b('Orders', 'ಆರ್ಡರ್‌ಗಳು')}</div><div class="stat-value">${valid.length}</div></div>
+      <div class="stat-card">
+        <div class="stat-label">${b('Verified Savings vs APMC', 'APMC ಗಿಂತ ನೈಜ ಉಳಿತಾಯ')}</div>
+        <div class="stat-value">${comparedOrders ? `₹${Math.round(verifiedSavings).toLocaleString('en-IN')}` : '—'}</div>
+        <div class="muted" style="font-size:0.78rem">${comparedOrders ? `${comparedOrders} order(s) compared with live APMC` : b('Sync APMC prices to calculate real savings', 'ನೈಜ ಉಳಿತಾಯಕ್ಕೆ APMC ದರ ಸಿಂಕ್ ಮಾಡಿ')}</div>
+      </div>
     </div>
+
+    ${cropMap.size ? `
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-header"><h3 class="card-title">${b('Procurement Breakdown by Crop', 'ಬೆಳೆವಾರು ಖರೀದಿ ವಿವರ')}</h3></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Crop</th><th>Volume</th><th>Total Spend</th><th>Share</th></tr></thead>
+          <tbody>
+            ${Array.from(cropMap.entries()).map(([crop, info]) => {
+              const pct = totalSpend > 0 ? Math.round((info.spend / totalSpend) * 100) : 0;
+              return `<tr><td><strong>${esc(crop)}</strong></td><td class="mono">${info.qtl} qtl</td><td class="mono">₹${info.spend.toLocaleString('en-IN')}</td><td><div style="background:var(--bg-subtle);border-radius:99px;height:10px;width:120px;display:inline-block;vertical-align:middle;margin-right:6px"><div style="background:var(--green-700);height:10px;border-radius:99px;width:${pct}%"></div></div><span class="mono">${pct}%</span></td></tr>`;
+            }).join('')}
+          </tbody>
+        </table></div>
+      </div>
+    ` : ''}
+
     <div class="card">
       <div class="card-header"><h3 class="card-title">${t('nav_analytics')}</h3></div>
       ${valid.length ? `<div class="table-wrap"><table><thead><tr><th>Order</th><th>Crop</th><th>Farmer</th><th>Amount</th><th>PDF</th></tr></thead><tbody>${valid.map((o) => `<tr><td class="mono">${esc(o.id)}</td><td>${esc(o.cropName)}</td><td>${esc(o.farmerName)}</td><td class="mono">₹${Number(o.totalAmount).toLocaleString('en-IN')}</td><td><button class="btn btn-outline btn-xs" data-action="download-invoice" data-id="${o.id}">${t('download_pdf')}</button></td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${b('No order data yet.', 'ಇನ್ನೂ ಯಾವುದೇ ಆರ್ಡರ್ ಮಾಹಿತಿ ಇಲ್ಲ.')}</p>`}
@@ -383,7 +584,17 @@ function renderPurchaseAnalytics(user, state) {
 function renderWishlist(user, state) {
   const wishIds = new Set(state.wishlist.filter((w) => w.userId === user.uid).map((w) => w.listingId));
   const items = state.listings.filter((l) => wishIds.has(l.id));
+  const alerts = (state.priceAlerts || []).filter((a) => a.userId === user.uid);
   return `
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><h3 class="card-title">${b('Price Drop Alerts', 'ಬೆಲೆ ಇಳಿಕೆ ಎಚ್ಚರಿಕೆಗಳು')} (${alerts.length})</h3></div>
+      <form id="form-price-alert" class="form-row-3">
+        <div class="form-group"><label>${b('Crop', 'ಬೆಳೆ')}</label><select id="pa-crop">${KARNATAKA_CROPS.map((c) => `<option value="${c.id}">${esc(b(c.en, c.kn))}</option>`).join('')}</select></div>
+        <div class="form-group"><label>${t('district_label')}</label><select id="pa-dist"><option value="">${b('All Districts', 'ಎಲ್ಲಾ ಜಿಲ್ಲೆಗಳು')}</option>${KARNATAKA_DISTRICTS.map((d) => `<option value="${d.id}">${esc(b(d.en, d.kn))}</option>`).join('')}</select></div>
+        <div class="form-group"><label>${b('Notify if Price ≤ (₹/Qtl)', 'ಗರಿಷ್ಠ ದರ (₹/ಕ್ವಿಂಟಾಲ್)')}</label><div style="display:flex;gap:8px"><input type="number" id="pa-target" min="100" required placeholder="3500" /><button type="submit" class="btn btn-primary btn-sm">${b('Set Alert', 'ಎಚ್ಚರಿಕೆ ಇಡಿ')}</button></div></div>
+      </form>
+      ${alerts.length ? `<div style="margin-top:8px">${alerts.map((al) => `<span class="badge badge-green" style="margin-right:8px">${esc(getCropById(al.cropId).en)} ≤ ₹${al.targetPrice} <button type="button" data-action="del-alert" data-id="${al.id}" style="background:none;border:none;cursor:pointer;font-weight:700">&times;</button></span>`).join('')}</div>` : ''}
+    </div>
     <div class="card" style="margin-bottom:16px"><h3 class="card-title">${t('nav_wishlist')} (${items.length})</h3></div>
     <div class="listings-grid">${items.map((l) => renderListingCard(l, user, state)).join('') || `<div class="card"><p class="muted">${b('No favourite crops saved yet.', 'ಇನ್ನೂ ಯಾವುದೇ ಬೆಳೆಗಳನ್ನು ಉಳಿಸಿಲ್ಲ.')}</p></div>`}</div>
   `;
@@ -587,4 +798,137 @@ export function bindBuyerEvents(root, ctx) {
       if (ord) downloadOrderInvoicePdf(ord, getVisiblePhone(ord.farmerId, user, state.users, state.orders), getVisiblePhone(ord.buyerId, user, state.users, state.orders));
     });
   });
+
+  // Cart actions (#17)
+  root.querySelectorAll('[data-action="add-to-cart"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const l = state.listings.find((x) => x.id === btn.dataset.id);
+      if (!l) return;
+      const cartId = `${user.uid}__${l.id}`;
+      await createDoc('cart', { buyerId: user.uid, listingId: l.id, quantityQtl: Math.min(5, Number(l.quantityQuintal)) }, cartId);
+      toast(b('Added lot to procurement cart!', 'ಬೆಳೆ ಪಟ್ಟಿಯನ್ನು ಬುಟ್ಟಿಗೆ ಸೇರಿಸಲಾಗಿದೆ!'));
+    });
+  });
+  root.querySelectorAll('.cart-qty-input').forEach((inp) => {
+    inp.addEventListener('change', async () => {
+      const { updateDocItem } = await import('../services/db.js');
+      await updateDocItem('cart', inp.dataset.cartId, { quantityQtl: Math.max(1, Number(inp.value)) });
+    });
+  });
+  root.querySelectorAll('[data-action="remove-cart"]').forEach((btn) => {
+    btn.addEventListener('click', () => deleteDocItem('cart', btn.dataset.id));
+  });
+  root.querySelector('#btn-checkout-cart')?.addEventListener('click', async () => {
+    const myCart = (state.cart || []).filter((c) => c.buyerId === user.uid);
+    let sent = 0;
+    for (const ci of myCart) {
+      const l = state.listings.find((x) => x.id === ci.listingId && x.status === 'active');
+      if (!l) continue;
+      const qty = Math.min(Number(ci.quantityQtl), Number(l.quantityQuintal));
+      await createDoc('orders', {
+        listingId: l.id,
+        cropId: l.cropId,
+        cropName: l.cropName,
+        farmerId: l.farmerId,
+        farmerName: l.farmerName,
+        buyerId: user.uid,
+        buyerName: user.name,
+        quantityQuintal: qty,
+        offeredPricePerQuintal: l.pricePerQuintal,
+        totalAmount: qty * l.pricePerQuintal,
+        buyerMessage: 'Multi-lot Cart checkout request',
+        status: 'pending',
+        stageIndex: 0,
+        stageHistory: [{ stage: 'request_submitted', timestamp: Date.now() }],
+        paymentMethod: '',
+        paymentStatus: '',
+      });
+      await pushNotification({ userId: l.farmerId, title: 'New Cart Order Request', body: `${user.name} requested ${qty} qtl of ${l.cropName}.`, linkView: 'buyer_requests' });
+      await deleteDocItem('cart', ci.id);
+      sent++;
+    }
+    toast(b(`Submitted ${sent} purchase request(s)!`, `${sent} ಖರೀದಿ ವಿನಂತಿಗಳನ್ನು ಕಳುಹಿಸಲಾಗಿದೆ!`));
+    navigate('orders');
+  });
+
+  // Side-by-Side Compare Crops (#15)
+  root.querySelectorAll('[data-action="toggle-compare"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      if (buyerUi.compareIds.includes(id)) buyerUi.compareIds = buyerUi.compareIds.filter((x) => x !== id);
+      else if (buyerUi.compareIds.length < 4) buyerUi.compareIds = [...buyerUi.compareIds, id];
+      else toast(b('Maximum 4 lots can be compared together.', 'ಗರಿಷ್ಠ 4 ಪಟ್ಟಿಗಳನ್ನು ಮಾತ್ರ ಹೋಲಿಸಬಹುದು.'), 'warn');
+      refresh();
+    });
+  });
+  root.querySelector('#btn-clear-compare')?.addEventListener('click', () => { buyerUi.compareIds = []; refresh(); });
+  root.querySelector('#btn-open-compare')?.addEventListener('click', () => {
+    const lots = buyerUi.compareIds.map((id) => state.listings.find((l) => l.id === id)).filter(Boolean);
+    openModal(b('Side-by-Side Crop Comparison', 'ಬೆಳೆ ಪಟ್ಟಿಗಳ ಹೋಲಿಕೆ'), `
+      <div class="table-wrap"><table>
+        <thead><tr><th>Attribute</th>${lots.map((l) => `<th>${esc(l.cropName)}<div class="muted">${esc(l.farmerName)}</div></th>`).join('')}</tr></thead>
+        <tbody>
+          <tr><td>Price / Qtl</td>${lots.map((l) => `<td class="mono"><strong>₹${l.pricePerQuintal}</strong></td>`).join('')}</tr>
+          <tr><td>Approx ₹ / Kg</td>${lots.map((l) => `<td class="mono">₹${(l.pricePerQuintal / 100).toFixed(2)}</td>`).join('')}</tr>
+          <tr><td>Available Stock</td>${lots.map((l) => `<td class="mono">${l.quantityQuintal} qtl</td>`).join('')}</tr>
+          <tr><td>Quality Grade</td>${lots.map((l) => `<td><span class="badge badge-green">${esc(l.quality)}</span></td>`).join('')}</tr>
+          <tr><td>District / Taluk</td>${lots.map((l) => `<td>${esc(getDistrictById(l.district).en)}, ${esc(l.taluk)}</td>`).join('')}</tr>
+          <tr><td>Match Score</td>${lots.map((l) => `<td class="mono">${computeBuyerMatchScore(l, user, state.users).score}%</td>`).join('')}</tr>
+        </tbody>
+      </table></div>
+    `);
+  });
+
+  // Price Drop Alerts (#18)
+  root.querySelector('#form-price-alert')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await createDoc('priceAlerts', {
+      userId: user.uid,
+      cropId: root.querySelector('#pa-crop').value,
+      district: root.querySelector('#pa-dist').value,
+      targetPrice: Number(root.querySelector('#pa-target').value),
+      active: true,
+    });
+    toast(b('Price drop alert saved!', 'ಬೆಲೆ ಇಳಿಕೆ ಎಚ್ಚರಿಕೆ ಉಳಿಸಲಾಗಿದೆ!'));
+  });
+  root.querySelectorAll('[data-action="del-alert"]').forEach((btn) => {
+    btn.addEventListener('click', () => deleteDocItem('priceAlerts', btn.dataset.id));
+  });
+
+  // Gemini AI Bulk Procurement Advice (#21)
+  root.querySelector('#btn-gen-bulk-tip')?.addEventListener('click', async () => {
+    buyerUi.aiBulkLoading = true;
+    refresh();
+    try {
+      const lots = state.listings.filter((l) => l.status === 'active' && l.cropId === buyerUi.bulkCrop);
+      const summaryLines = lots.map((l) => `${l.cropName}: ${l.quantityQuintal}qtl @ ₹${l.pricePerQuintal}/qtl in ${getDistrictById(l.district).en}`).join('; ');
+      const r = await askGemini(`Buyer needs ${buyerUi.bulkQty} qtl of ${getCropById(buyerUi.bulkCrop).en}. Real active farmer lots available: ${summaryLines || 'None right now'}. Give practical split-procurement & transport negotiation advice in ${getLang() === 'kn' ? 'Kannada' : 'English'} without inventing prices.`, { language: getLang() });
+      buyerUi.aiBulkTip = r.text;
+    } catch (err) {
+      buyerUi.aiBulkTip = err.message;
+    } finally {
+      buyerUi.aiBulkLoading = false;
+      refresh();
+    }
+  });
+
+  // Interactive Buyer Map (#16)
+  if (root.querySelector('#buyer-leaflet-map')) {
+    ensureLeaflet().then((L) => {
+      const box = root.querySelector('#buyer-leaflet-map');
+      if (!L || !box || box._leaflet_id) return;
+      const center = getDistrictById(user.district || 'bengaluru_urban');
+      const map = L.map(box).setView([center.lat, center.lng], 7);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+      state.listings.filter((l) => l.status === 'active').forEach((l) => {
+        const d = getDistrictById(l.district);
+        L.marker([d.lat, d.lng]).addTo(map).bindPopup(`<strong>${esc(l.cropName)}</strong><br/>₹${l.pricePerQuintal}/qtl (${l.quantityQuintal} qtl)<br/>${esc(l.farmerName)}, ${esc(d.en)}`);
+      });
+    });
+  }
+
+  if (!extrasUi.weatherData && user?.district) {
+    ensureWeatherLoaded(user.district).catch(() => undefined);
+  }
+  bindExtrasEvents(root, ctx);
 }
