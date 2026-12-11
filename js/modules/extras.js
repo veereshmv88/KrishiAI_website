@@ -532,7 +532,7 @@ function renderCommunityHubView(user, state) {
 }
 
 function renderLogisticsAndTraceabilityView(user, state) {
-  const bookings = (state.transportBookings || []).filter((b2) => b2.userId === user.uid || user.role === 'admin');
+  const bookings = (state.transportBookings || []).filter((b2) => b2.userId === user.uid);
   const distId = extrasUi.logisticsDistrict || user.district || 'belagavi';
   const myLots = (state.listings || []).filter((l) => user.role === 'farmer' ? l.farmerId === user.uid : l.status === 'active');
   const selectedLot = myLots.find((l) => l.id === extrasUi.traceItemId) || myLots[0] || null;

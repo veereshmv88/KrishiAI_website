@@ -79,7 +79,7 @@ describe('KrishiAI Central Backend — Core Security, Auth & API Contracts', () 
   it('Frontend apps and root JS do not expose GEMINI_API_KEY or call data.gov.in directly', async () => {
     const fs = await import('fs');
     const path = await import('path');
-    const dirs = ['js', 'farmer-app', 'buyer-app', 'admin-app'];
+    const dirs = ['js', 'farmer-app', 'buyer-app'];
     for (const dir of dirs) {
       const base = path.resolve(__dirname, '../../', dir);
       const files = fs.readdirSync(base, { recursive: true }) as string[];

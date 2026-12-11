@@ -24,7 +24,6 @@ import { renderFarmerView, bindFarmerEvents } from './modules/farmer.js';
 import { renderBuyerView, bindBuyerEvents } from './modules/buyer.js';
 import { renderChatView, bindChatEvents, ensureChatThread, getUnreadCountForUser, flushOfflineMessages } from './modules/chat.js';
 import { renderTrustView, bindTrustEvents } from './modules/trust.js';
-import { renderAdminView, bindAdminEvents } from './modules/admin.js';
 import { openCheckoutModal } from './modules/checkout.js';
 import { renderHelpCentreView, bindHelpEvents, getContextualHelpText } from './modules/help.js';
 import { renderProfileView, bindProfileEvents, renderNotificationsView, bindNotificationEvents, renderLegalView } from './modules/account.js';
@@ -122,24 +121,10 @@ const NAV_BY_ROLE = {
     { id: 'help', key: 'nav_help', ic: 'help-circle' },
     { id: 'legal', key: 'nav_legal', ic: 'scale' },
   ],
-  admin: [
-    { section: 'nav_section_core' },
-    { id: 'admin_dashboard', key: 'nav_dashboard', ic: 'layout-grid' },
-    { id: 'admin_users', key: 'nav_admin_users', ic: 'users' },
-    { id: 'admin_listings', key: 'nav_admin_listings', ic: 'package-check' },
-    { id: 'admin_reports', key: 'nav_admin_reports', ic: 'flag' },
-    { id: 'admin_schemes', key: 'nav_admin_schemes', ic: 'landmark' },
-    { section: 'nav_section_comm' },
-    { id: 'trust', key: 'nav_trust', ic: 'shield-check' },
-    { id: 'profile', key: 'nav_profile', ic: 'user-cog' },
-    { id: 'help', key: 'nav_help', ic: 'help-circle' },
-    { id: 'legal', key: 'nav_legal', ic: 'scale' },
-  ],
 };
 
 function defaultViewForRole(role) {
   if (role === 'buyer') return 'buyer_dashboard';
-  if (role === 'admin') return 'admin_dashboard';
   return 'farmer_dashboard';
 }
 
@@ -381,21 +366,13 @@ function renderMobilePillDock() {
           { id: 'orders', ic: 'truck', label: b('Orders', 'ಆರ್ಡರ್') },
           { id: 'chat', ic: 'message-circle', label: b('Chat', 'ಚಾಟ್') },
         ]
-      : role === 'admin'
-        ? [
-            { id: 'admin_dashboard', ic: 'layout-grid', label: b('Admin', 'ಆಡಳಿತ') },
-            { id: 'admin_users', ic: 'users', label: b('Users', 'ಬಳಕೆದಾರ') },
-            { id: 'admin_listings', ic: 'package', label: b('Lots', 'ಪಟ್ಟಿ') },
-            { id: 'mandi_prices', ic: 'trending-up', label: b('Mandi', 'ಮಂಡಿ') },
-            { id: 'profile', ic: 'user', label: b('Account', 'ಖಾತೆ') },
-          ]
-        : [
-            { id: 'farmer_dashboard', ic: 'home', label: b('Home', 'ಮುಖಪುಟ') },
-            { id: 'sell_crops', ic: 'plus-circle', label: b('Sell', 'ಮಾರಾಟ') },
-            { id: 'mandi_prices', ic: 'trending-up', label: b('Mandi', 'ಮಂಡಿ') },
-            { id: 'farmer_orders', ic: 'truck', label: b('Orders', 'ಆರ್ಡರ್') },
-            { id: 'chat', ic: 'message-circle', label: b('Chat', 'ಚಾಟ್') },
-          ];
+      : [
+          { id: 'farmer_dashboard', ic: 'home', label: b('Home', 'ಮುಖಪುಟ') },
+          { id: 'sell_crops', ic: 'plus-circle', label: b('Sell', 'ಮಾರಾಟ') },
+          { id: 'mandi_prices', ic: 'trending-up', label: b('Mandi', 'ಮಂಡಿ') },
+          { id: 'farmer_orders', ic: 'truck', label: b('Orders', 'ಆರ್ಡರ್') },
+          { id: 'chat', ic: 'message-circle', label: b('Chat', 'ಚಾಟ್') },
+        ];
     dock.innerHTML = dockItems.map((d) => `
       <button type="button" class="pill-dock-btn ${appState.currentView === d.id ? 'active' : ''}" data-dock="${d.id}" aria-label="${escHtml(d.label)}" title="${escHtml(d.label)}">
         ${icon(d.ic)}
@@ -417,21 +394,14 @@ function renderMobilePillDock() {
           { nav: 'weather_advisory', ic: 'cloud-sun', label: b('Weather', 'ಹವಾಮಾನ') },
           { nav: 'help', ic: 'help-circle', label: b('Help', 'ಸಹಾಯ') },
         ]
-      : role === 'admin'
-        ? [
-            { nav: 'admin_dashboard', ic: 'layout-grid', label: b('Overview', 'ಸಾರಾಂಶ') },
-            { nav: 'admin_reports', ic: 'flag', label: b('Reports', 'ವರದಿ') },
-            { nav: 'admin_schemes', ic: 'landmark', label: b('Schemes', 'ಯೋಜನೆ') },
-            { nav: 'help', ic: 'help-circle', label: b('Help', 'ಸಹಾಯ') },
-          ]
-        : [
-            { nav: 'farmer_dashboard', ic: 'home', label: b('Dashboard', 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್') },
-            { nav: 'my_listings', ic: 'package', label: b('My Crops', 'ನನ್ನ ಬೆಳೆ') },
-            { nav: 'disease_scanner', ic: 'scan-line', label: b('Crop Doctor', 'ಬೆಳೆ ವೈದ್ಯ') },
-            { nav: 'weather_advisory', ic: 'cloud-sun', label: b('Weather', 'ಹವಾಮಾನ') },
-            { nav: 'schemes', ic: 'landmark', label: b('Schemes', 'ಯೋಜನೆ') },
-            { nav: 'help', ic: 'help-circle', label: b('Help', 'ಸಹಾಯ') },
-          ];
+      : [
+          { nav: 'farmer_dashboard', ic: 'home', label: b('Dashboard', 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್') },
+          { nav: 'my_listings', ic: 'package', label: b('My Crops', 'ನನ್ನ ಬೆಳೆ') },
+          { nav: 'disease_scanner', ic: 'scan-line', label: b('Crop Doctor', 'ಬೆಳೆ ವೈದ್ಯ') },
+          { nav: 'weather_advisory', ic: 'cloud-sun', label: b('Weather', 'ಹವಾಮಾನ') },
+          { nav: 'schemes', ic: 'landmark', label: b('Schemes', 'ಯೋಜನೆ') },
+          { nav: 'help', ic: 'help-circle', label: b('Help', 'ಸಹಾಯ') },
+        ];
     bar.innerHTML = [
       ...stripItems.map((s) => `
         <button type="button" class="mob-dash-chip ${appState.currentView === s.nav ? 'active' : ''}" data-mob-nav="${s.nav}">
@@ -537,9 +507,6 @@ function renderShellContent() {
     main.innerHTML = renderFarmerView('mandi_prices', ctx);
     bindFarmerEvents(main, ctx);
     bindTrustEvents(main, ctx);
-  } else if (user.role === 'admin' && v.startsWith('admin')) {
-    main.innerHTML = renderAdminView(v, ctx);
-    bindAdminEvents(main, ctx);
   } else if (user.role === 'buyer') {
     main.innerHTML = renderBuyerView(v, ctx);
     bindBuyerEvents(main, ctx);
@@ -664,12 +631,11 @@ async function bootstrap() {
 
   document.getElementById('register-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const isAdmin = document.getElementById('reg-is-admin')?.checked;
     try {
       const user = await registerUser({
         name: document.getElementById('reg-name').value.trim(),
         orgName: document.getElementById('reg-org').value.trim(),
-        role: isAdmin ? 'admin' : document.getElementById('reg-role').value,
+        role: document.getElementById('reg-role').value,
         district: document.getElementById('reg-district').value,
         taluk: document.getElementById('reg-taluk').value,
         phone: document.getElementById('reg-phone').value.trim(),
@@ -686,7 +652,7 @@ async function bootstrap() {
   document.getElementById('btn-help-shortcut').addEventListener('click', () => navigate('help'));
   document.getElementById('btn-notifications').addEventListener('click', () => navigate('notifications'));
   document.getElementById('btn-open-profile').addEventListener('click', () => navigate('profile'));
-  document.getElementById('btn-chat-shortcut').addEventListener('click', () => { if (appState.user && appState.user.role !== 'admin') navigate('chat'); });
+  document.getElementById('btn-chat-shortcut').addEventListener('click', () => { if (appState.user) navigate('chat'); });
 
   document.getElementById('btn-read-page').addEventListener('click', () => {
     const title = document.getElementById('page-title')?.textContent || '';
@@ -771,7 +737,7 @@ async function bootstrap() {
         await createDoc('agentCallbacks', payload);
         await fetch(`${getBackendApiBaseUrl()}/auth/agent-callback`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => undefined);
         closeModal();
-        toast(b('Callback scheduled! Admin/Agent queue updated.', 'ಏಜೆಂಟ್ ಕರೆ ವಿನಂತಿ ದಾಖಲಾಗಿದೆ!'));
+        toast(b('Callback scheduled! Support queue updated.', 'ಏಜೆಂಟ್ ಕರೆ ವಿನಂತಿ ದಾಖಲಾಗಿದೆ!'));
       });
     });
   });

@@ -65,7 +65,7 @@ export function renderTrustView(ctx) {
             <label>${b('Details', 'ವಿವರಗಳು')}</label>
             <textarea id="rep-details" rows="3" required></textarea>
           </div>
-          <button type="submit" class="btn btn-primary">${b('Submit Report to Admin', 'ದೂರು ಸಲ್ಲಿಸಿ')}</button>
+          <button type="submit" class="btn btn-primary">${b('Submit Safety Report', 'ದೂರು ಸಲ್ಲಿಸಿ')}</button>
         </form>
       </div>
 
@@ -89,7 +89,7 @@ export function renderTrustView(ctx) {
       </div>
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">${b('KYC Identity Verification (Admin Reviewed)', 'KYC ಗುರುತು ಪರಿಶೀಲನೆ')}</h3>
+          <h3 class="card-title">${b('KYC Identity Verification', 'KYC ಗುರುತು ಪರಿಶೀಲನೆ')}</h3>
           <span class="badge ${user.verified ? 'badge-green' : 'badge-amber'}">${user.verified ? b('Verified', 'ಪರಿಶೀಲಿತ') : b('Pending / Optional', 'ಬಾಕಿ / ಐಚ್ಛಿಕ')}</span>
         </div>
         <form id="form-submit-kyc">
@@ -112,7 +112,7 @@ export function renderTrustView(ctx) {
             <label>${b('Document Photo (Optional)', 'ದಾಖಲೆ ಫೋಟೋ (ಐಚ್ಛಿಕ)')}</label>
             <input type="file" id="kyc-file" accept="image/*" />
           </div>
-          <button type="submit" class="btn btn-secondary btn-sm">${b('Submit for Admin Verification', 'ಪರಿಶೀಲನೆಗೆ ಕಳುಹಿಸಿ')}</button>
+          <button type="submit" class="btn btn-secondary btn-sm">${b('Submit Verification Document', 'ಪರಿಶೀಲನೆಗೆ ಕಳುಹಿಸಿ')}</button>
         </form>
         ${(state.kycSubmissions || []).filter((k) => k.userId === user.uid).map((k) => `
           <div style="margin-top:10px;padding:8px;background:var(--bg-canvas);border-radius:8px;display:flex;justify-content:space-between">
@@ -152,7 +152,7 @@ export function bindTrustEvents(root, ctx) {
       status: 'open',
       adminNote: '',
     });
-    toast(b('Report submitted to Admin moderation queue.', 'ದೂರು ನಿರ್ವಾಹಕರಿಗೆ ಸಲ್ಲಿಸಲಾಗಿದೆ.'));
+    toast(b('Report submitted to platform safety log.', 'ದೂರು ದಾಖಲಾಗಿದೆ.'));
   });
 
   root.querySelector('#form-submit-kyc')?.addEventListener('submit', async (e) => {
@@ -168,7 +168,7 @@ export function bindTrustEvents(root, ctx) {
       documentUrl: docUrl,
       status: 'pending',
     });
-    toast(b('KYC document submitted for Administrator review!', 'KYC ದಾಖಲೆಯನ್ನು ಪರಿಶೀಲನೆಗೆ ಸಲ್ಲಿಸಲಾಗಿದೆ!'));
+    toast(b('KYC document submitted for verification!', 'KYC ದಾಖಲೆಯನ್ನು ಪರಿಶೀಲನೆಗೆ ಸಲ್ಲಿಸಲಾಗಿದೆ!'));
   });
 
   // Shared global triggers (Report incorrect price / Rate order)

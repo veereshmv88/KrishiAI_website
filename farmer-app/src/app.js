@@ -460,7 +460,7 @@ function bindAuthEvents() {
         method: 'POST',
         body: { email: document.getElementById('l-email').value, password: document.getElementById('l-pass').value },
       });
-      if (res.user.role !== 'farmer') return toast('Please use the Buyer or Admin portal for this account.');
+      if (res.user.role !== 'farmer') return toast('Please use the Buyer portal for this account.');
       setTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
       state.user = res.user;
       connectSocket(() => loadFarmerData());

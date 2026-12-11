@@ -183,7 +183,7 @@ export async function loginUser(email, password) {
 }
 
 export async function registerUser({ name, orgName = '', email, password, role, district, taluk, phone }) {
-  const safeRole = ['farmer', 'buyer', 'admin'].includes(role) ? role : 'farmer';
+  const safeRole = ['farmer', 'buyer'].includes(role) ? role : 'farmer';
   if (fb.ready) {
     const cred = await fb.mod.authMod.createUserWithEmailAndPassword(fb.auth, email, password);
     const profile = {
@@ -336,7 +336,7 @@ export function getVisiblePhone(targetUserId, viewerUser, users, orders) {
   if (!targetUserId || !viewerUser) return null;
   const target = users.find((u) => u.uid === targetUserId || u.id === targetUserId);
   if (!target || !target.phone) return null;
-  if (viewerUser.uid === targetUserId || viewerUser.role === 'admin') return target.phone;
+  if (viewerUser.uid === targetUserId) return target.phone;
   const hasAccepted = orders.some(
     (o) =>
       (o.status === 'accepted' || o.status === 'completed') &&

@@ -285,7 +285,7 @@ function bindAuthEvents() {
     e.preventDefault();
     try {
       const res = await apiRequest('/auth/login', { method: 'POST', body: { email: document.getElementById('l-email').value, password: document.getElementById('l-pass').value } });
-      if (res.user.role !== 'buyer') return toast('Please use the Farmer or Admin portal for this account.');
+      if (res.user.role !== 'buyer') return toast('Please use the Farmer portal for this account.');
       setTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
       state.user = res.user; connectSocket(() => loadBuyerData()); await loadBuyerData();
     } catch (err) { toast(err.message); }
