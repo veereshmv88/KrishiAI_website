@@ -5,6 +5,7 @@ import { getLang, setLang, applyStaticTranslations, t, b } from './i18n.js';
 import {
   initDatabaseLayer,
   isFirebaseActive,
+  isCloudDbActive,
   getSessionUser,
   setSessionUser,
   loginUser,
@@ -226,6 +227,13 @@ function updateConnectionBadge() {
     dot?.classList.remove('local');
     if (text) text.textContent = `Firebase: ${loadConfig().firebase.projectId}`;
     if (hint) hint.textContent = b('Connected to Firebase Authentication & Cloud Firestore.', 'Firebase Authentication ಮತ್ತು Firestore ಗೆ ಸಂಪರ್ಕಗೊಂಡಿದೆ.');
+  } else if (isCloudDbActive()) {
+    dot?.classList.remove('local');
+    if (text) text.textContent = b('Cloud Server Live', 'ಕ್ಲೌಡ್ ಸರ್ವರ್ ಸಕ್ರಿಯ');
+    if (hint) hint.textContent = b(
+      'Connected to live KrishiAI Cloud PostgreSQL Server — register or sign in across any phone or computer.',
+      'ಲೈವ್ ಕೃಷಿAI ಕ್ಲೌಡ್ ಸರ್ವರ್‌ಗೆ ಸಂಪರ್ಕಗೊಂಡಿದೆ — ಯಾವುದೇ ಫೋನ್ ಅಥವಾ ಕಂಪ್ಯೂಟರ್‌ನಿಂದ ಲಾಗಿನ್ ಆಗಿ.'
+    );
   } else {
     dot?.classList.add('local');
     if (text) text.textContent = b('Local Storage Mode', 'ಸ್ಥಳೀಯ ಸಂಗ್ರಹ ವಿಧಾನ');

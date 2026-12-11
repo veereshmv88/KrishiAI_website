@@ -1,4 +1,4 @@
-import { loadConfig, isFirebaseConfigured } from '../config.js';
+import { loadConfig, isFirebaseConfigured, CLOUD_EDGE_API_URL } from '../config.js';
 import { DEFAULT_SCHEMES } from '../data/karnataka.js';
 
 const LOCAL_DB_KEY = 'krishiai_real_db_v2';
@@ -10,6 +10,13 @@ const CHANNEL_NAME = 'krishiai_realtime_sync';
 
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
 const listeners = new Map();
+const cloudListeners = new Map();
+let cloudPollTimer = null;
+
+let cloudApi = {
+  ready: false,
+  baseUrl: CLOUD_EDGE_API_URL,
+};
 
 let fb = {
   ready: false,
@@ -96,52 +103,92 @@ if (channel) {
   };
 }
 
+async function cloudFetch(path, options = {}) {
+  const viewerUid = getSessionUser()?.uid || '';
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(viewerUid ? { 'x-krishiai-uid': viewerUid } : {}),
+    ...(options.headers || {}),
+  };
+  const r = await fetch(`${cloudApi.baseUrl}${path}`, { ...options, headers });
+  const json = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error(json.error || `Cloud API HTTP ${r.status}`);
+  }
+  return json;
+}
+
+async function fetchCloudCollection(col) {
+  const res = await cloudFetch(`/cloud/collections/${encodeURIComponent(col)}`);
+  let items = Array.isArray(res.items) ? res.items : [];
+  if (col === 'schemes' && items.length === 0) {
+    items = DEFAULT_SCHEMES.map((s) => ({ ...s, active: true }));
+  }
+  const cbs = cloudListeners.get(col);
+  if (cbs) cbs.forEach((cb) => cb(structuredClone(items)));
+  return items;
+}
+
+function ensureCloudPoller() {
+  if (cloudPollTimer || !cloudApi.ready) return;
+  cloudPollTimer = setInterval(() => {
+    if (!navigator.onLine || cloudListeners.size === 0) return;
+    for (const col of cloudListeners.keys()) {
+      fetchCloudCollection(col).catch(() => undefined);
+    }
+  }, 5000);
+}
+
+export function isCloudDbActive() {
+  return cloudApi.ready;
+}
+
 export async function initDatabaseLayer() {
   const cfg = loadConfig();
-  if (!isFirebaseConfigured(cfg)) {
-    fb = { ready: false, app: null, auth: null, db: null, storage: null, mod: null };
-    return { mode: 'local' };
-  }
-  try {
-    const [appMod, authMod, fsMod, stMod] = await Promise.all([
-      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
-      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),
-      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js'),
-      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js'),
-    ]);
-    const existing = appMod.getApps();
-    const app = existing.length ? existing[0] : appMod.initializeApp(cfg.firebase);
-    const auth = authMod.getAuth(app);
-    const db = fsMod.getFirestore(app);
-    const storage = stMod.getStorage(app);
-
-    // Verify Firestore API is provisioned on the Firebase project before routing writes to it
+  if (isFirebaseConfigured(cfg)) {
     try {
+      const [appMod, authMod, fsMod, stMod] = await Promise.all([
+        import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),
+        import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js'),
+        import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js'),
+      ]);
+      const existing = appMod.getApps();
+      const app = existing.length ? existing[0] : appMod.initializeApp(cfg.firebase);
+      const auth = authMod.getAuth(app);
+      const db = fsMod.getFirestore(app);
+      const storage = stMod.getStorage(app);
+
       await Promise.race([
         fsMod.getDocs(fsMod.query(fsMod.collection(db, 'schemes'), fsMod.limit(1))),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('firestore_timeout')), 3500)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('firestore_timeout')), 3000)),
       ]);
-    } catch (probeErr) {
-      const msg = String(probeErr?.message || probeErr?.code || '');
-      if (msg.includes('has not been used') || msg.includes('disabled') || msg.includes('NOT_FOUND') || msg.includes('firestore_timeout')) {
-        console.warn('Firebase project provisioned without active Firestore DB yet; falling back to local mode:', msg);
-        fb = { ready: false, app: null, auth: null, db: null, storage: null, mod: null };
-        return { mode: 'local', reason: msg };
+      try { await fsMod.enableIndexedDbPersistence(db); } catch { /* ignore */ }
+      fb = { ready: true, app, auth, db, storage, mod: { appMod, authMod, fsMod, stMod } };
+      cloudApi.ready = false;
+      return { mode: 'firebase' };
+    } catch {
+      fb = { ready: false, app: null, auth: null, db: null, storage: null, mod: null };
+    }
+  }
+
+  try {
+    const r = await Promise.race([
+      fetch(`${CLOUD_EDGE_API_URL}/health`),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('cloud_timeout')), 4500)),
+    ]);
+    if (r.ok) {
+      const h = await r.json();
+      if (h.dbConnected) {
+        cloudApi = { ready: true, baseUrl: CLOUD_EDGE_API_URL };
+        return { mode: 'cloud', service: h.service };
       }
     }
-
-    try {
-      await fsMod.enableIndexedDbPersistence(db);
-    } catch {
-      // Multi-tab persistence contention ignored
-    }
-    fb = { ready: true, app, auth, db, storage, mod: { appMod, authMod, fsMod, stMod } };
-    return { mode: 'firebase' };
-  } catch (err) {
-    console.warn('Firebase initialization failed, using local storage mode:', err);
-    fb = { ready: false, app: null, auth: null, db: null, storage: null, mod: null };
-    return { mode: 'local', error: err.message };
+  } catch {
+    // Fall back gracefully to local storage mode
   }
+  cloudApi.ready = false;
+  return { mode: 'local' };
 }
 
 export function isFirebaseActive() {
@@ -171,6 +218,14 @@ export async function loginUser(email, password) {
     if (profile.suspended) throw new Error('Account is suspended by administrator.');
     setSessionUser(profile);
     return profile;
+  }
+  if (cloudApi.ready) {
+    const res = await cloudFetch('/cloud/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    setSessionUser(res.user);
+    return res.user;
   }
   const db = readLocalDb();
   const user = db.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password);
@@ -205,6 +260,14 @@ export async function registerUser({ name, orgName = '', email, password, role, 
     await fb.mod.fsMod.setDoc(fb.mod.fsMod.doc(fb.db, 'users', cred.user.uid), profile);
     setSessionUser(profile);
     return profile;
+  }
+  if (cloudApi.ready) {
+    const res = await cloudFetch('/cloud/register', {
+      method: 'POST',
+      body: JSON.stringify({ name, orgName, email, password, role: safeRole, district, taluk, phone }),
+    });
+    setSessionUser(res.user);
+    return res.user;
   }
   const db = readLocalDb();
   if (db.users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase())) {
@@ -252,6 +315,15 @@ export function subscribeCollection(collectionName, callback) {
       callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     });
   }
+  if (cloudApi.ready) {
+    if (!cloudListeners.has(collectionName)) cloudListeners.set(collectionName, new Set());
+    cloudListeners.get(collectionName).add(callback);
+    ensureCloudPoller();
+    fetchCloudCollection(collectionName).catch(() => {
+      callback(structuredClone(readLocalDb()[collectionName] || []));
+    });
+    return () => cloudListeners.get(collectionName)?.delete(callback);
+  }
   if (!listeners.has(collectionName)) listeners.set(collectionName, new Set());
   listeners.get(collectionName).add(callback);
   callback(structuredClone(readLocalDb()[collectionName] || []));
@@ -264,6 +336,14 @@ export async function createDoc(collectionName, item, customId = null) {
   if (fb.ready) {
     await fb.mod.fsMod.setDoc(fb.mod.fsMod.doc(fb.db, collectionName, id), payload);
     return payload;
+  }
+  if (cloudApi.ready) {
+    const res = await cloudFetch(`/cloud/collections/${encodeURIComponent(collectionName)}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    fetchCloudCollection(collectionName).catch(() => undefined);
+    return res.item || payload;
   }
   const db = readLocalDb();
   if (!db[collectionName]) db[collectionName] = [];
@@ -279,6 +359,14 @@ export async function updateDocItem(collectionName, id, patch) {
     await fb.mod.fsMod.updateDoc(fb.mod.fsMod.doc(fb.db, collectionName, id), { ...patch, updatedAt: Date.now() });
     return;
   }
+  if (cloudApi.ready) {
+    await cloudFetch(`/cloud/collections/${encodeURIComponent(collectionName)}/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    fetchCloudCollection(collectionName).catch(() => undefined);
+    return;
+  }
   const db = readLocalDb();
   const list = db[collectionName] || [];
   const idx = list.findIndex((x) => x.id === id || x.uid === id);
@@ -291,6 +379,13 @@ export async function updateDocItem(collectionName, id, patch) {
 export async function deleteDocItem(collectionName, id) {
   if (fb.ready) {
     await fb.mod.fsMod.deleteDoc(fb.mod.fsMod.doc(fb.db, collectionName, id));
+    return;
+  }
+  if (cloudApi.ready) {
+    await cloudFetch(`/cloud/collections/${encodeURIComponent(collectionName)}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    fetchCloudCollection(collectionName).catch(() => undefined);
     return;
   }
   const db = readLocalDb();
@@ -403,6 +498,12 @@ export async function acceptOrderWithInventoryUpdate(order) {
         updatedAt: now,
       });
     });
+  } else if (cloudApi.ready) {
+    await cloudFetch('/cloud/orders/accept', {
+      method: 'POST',
+      body: JSON.stringify({ orderId: order.id, farmerUid: order.farmerId, actorName: order.farmerName }),
+    });
+    await Promise.all([fetchCloudCollection('orders'), fetchCloudCollection('listings')]).catch(() => undefined);
   } else {
     const db = readLocalDb();
     const lIdx = (db.listings || []).findIndex((l) => l.id === order.listingId);

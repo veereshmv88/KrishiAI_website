@@ -1,4 +1,4 @@
-import { loadConfig, resolveDefaultBackendUrl } from '../config.js';
+import { loadConfig, resolveDefaultBackendUrl, CLOUD_EDGE_API_URL } from '../config.js';
 import { KARNATAKA_DISTRICTS, KARNATAKA_CROPS, haversineKm } from '../data/karnataka.js';
 
 const MANDI_CACHE_KEY = 'krishiai_gemini_mandi_cache_v1';
@@ -14,12 +14,13 @@ try {
 export function getBackendApiBaseUrl() {
   if (typeof window !== 'undefined') {
     const h = window.location.hostname || '';
-    if (h.endsWith('.web.app') || h.endsWith('.firebaseapp.com')) {
-      return '/api/v1';
+    if (h && h !== 'localhost' && h !== '127.0.0.1') {
+      return CLOUD_EDGE_API_URL;
     }
   }
   const cfg = loadConfig();
-  const configured = (cfg.backendApiUrl || localStorage.getItem('krishiai_api_url') || resolveDefaultBackendUrl()).trim();
+  const stored = localStorage.getItem('krishiai_api_url');
+  const configured = (cfg.backendApiUrl || (stored && !stored.includes('localhost') ? stored : '') || resolveDefaultBackendUrl()).trim();
   return configured.replace(/\/+$/, '');
 }
 

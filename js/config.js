@@ -1,17 +1,19 @@
 const CONFIG_STORAGE_KEY = 'krishiai_config_v1';
 
+export const CLOUD_EDGE_API_URL = 'https://zrzjnmtkgegwhsmmjczm.supabase.co/functions/v1/krishiai-api/api/v1';
+
 export function resolveDefaultBackendUrl() {
   if (typeof window !== 'undefined') {
     const h = window.location.hostname || '';
-    if (h.endsWith('.web.app') || h.endsWith('.firebaseapp.com')) {
-      return '/api/v1';
+    if (h && h !== 'localhost' && h !== '127.0.0.1') {
+      return CLOUD_EDGE_API_URL;
     }
   }
-  return 'http://localhost:4000/api/v1';
+  return CLOUD_EDGE_API_URL;
 }
 
 export const DEFAULT_CONFIG = {
-  backendApiUrl: resolveDefaultBackendUrl(),
+  backendApiUrl: CLOUD_EDGE_API_URL,
   firebase: {
     apiKey: 'AIzaSyAtjUTPW-ccg697QJ8ywSMBPDfHoiIef_E',
     authDomain: 'krishiai-web-2026.firebaseapp.com',
@@ -29,9 +31,11 @@ export function loadConfig() {
     if (!raw) return structuredClone(DEFAULT_CONFIG);
     const parsed = JSON.parse(raw);
     const fbOverride = parsed.firebase && parsed.firebase.projectId && parsed.firebase.apiKey ? parsed.firebase : {};
+    const apiOverride = parsed.backendApiUrl && !String(parsed.backendApiUrl).includes('localhost') ? parsed.backendApiUrl : DEFAULT_CONFIG.backendApiUrl;
     return {
       ...structuredClone(DEFAULT_CONFIG),
       ...parsed,
+      backendApiUrl: apiOverride,
       firebase: {
         ...DEFAULT_CONFIG.firebase,
         ...fbOverride,
