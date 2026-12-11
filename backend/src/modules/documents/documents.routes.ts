@@ -66,7 +66,8 @@ documentsRouter.post('/upload-local', requireAuth, async (req: AuthedRequest, re
   const buf = Buffer.from(b64, 'base64');
   if (buf.length > MAX_BYTES) return res.status(400).json({ error: 'File exceeds 5MB limit' });
 
-  const uploadDir = path.resolve(__dirname, '../../../uploads', req.user!.id);
+  const baseUploadRoot = process.env.VERCEL ? '/tmp/krishiai-uploads' : path.resolve(__dirname, '../../../uploads');
+  const uploadDir = path.join(baseUploadRoot, req.user!.id);
   fs.mkdirSync(uploadDir, { recursive: true });
   const safeName = `${Date.now()}_${body.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
   const fullPath = path.join(uploadDir, safeName);

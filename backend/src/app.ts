@@ -34,7 +34,23 @@ export function createApp() {
   const app = express();
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-  app.use(cors({ origin: env.corsOrigins, credentials: true }));
+  app.use(cors({
+    origin: (origin, cb) => {
+      if (!origin) return cb(null, true);
+      if (
+        env.corsOrigins.includes(origin) ||
+        origin.endsWith('.vercel.app') ||
+        origin.endsWith('.web.app') ||
+        origin.endsWith('.firebaseapp.com') ||
+        origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://127.0.0.1:')
+      ) {
+        return cb(null, true);
+      }
+      return cb(null, false);
+    },
+    credentials: true,
+  }));
   app.use(cookieParser());
   app.use(express.json({ limit: '8mb' }));
 
@@ -46,9 +62,26 @@ export function createApp() {
   });
   app.use('/api', limiter);
 
-  app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
-  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+  const uploadBase = process.env.VERCEL ? '/tmp/krishiai-uploads' : path.resolve(__dirname, '../uploads');
+  app.use('/uploads', express.static(uploadBase));
+  try {
+    app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+  } catch {
+    // Fallback if static swagger-ui assets are omitted in serverless bundle
+  }
   app.get('/api/openapi.json', (_req, res) => res.json(swaggerSpec));
+
+  app.get('/', (_req, res) => {
+    res.json({
+      status: 'ok',
+      service: 'krishiai-central-backend',
+      version: 'v1',
+      health: '/api/v1/health',
+      openapi: '/api/openapi.json',
+      geminiConfigured: Boolean(env.geminiApiKey),
+      timestamp: new Date().toISOString(),
+    });
+  });
 
   app.get('/api/v1/health', (_req, res) => {
     res.json({

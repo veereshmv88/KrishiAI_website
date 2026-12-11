@@ -3,9 +3,13 @@
   "version": "1.0.0",
   "description": "KrishiAI Central SaaS Backend (Node.js, TypeScript, Express, PostgreSQL, Prisma, Socket.IO, Gemini Copilot)",
   "main": "dist/server.js",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
+    "postinstall": "prisma generate",
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
