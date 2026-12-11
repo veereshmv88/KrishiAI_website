@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KrishiAI Admin Console</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body{margin:0;background:#F9F7F1;color:#171D19;font-family:'Noto Sans','Noto Sans Kannada',sans-serif;line-height:1.55}
+    .wrap{max-width:1240px;margin:0 auto;padding:24px}
+    .card{background:#fff;border:1.5px solid #DED9CB;border-radius:16px;padding:20px;margin-bottom:18px}
+    .grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+    .btn{min-height:42px;padding:8px 16px;border-radius:10px;border:1.5px solid transparent;font-weight:700;cursor:pointer}
+    .btn-primary{background:#163A2B;color:#fff}.btn-outline{background:#fff;border-color:#BFC5BC}.btn-danger{background:#FEE2E2;color:#991B1B}
+    input{width:100%;padding:10px 12px;border:1.5px solid #BFC5BC;border-radius:10px;margin-bottom:12px;box-sizing:border-box}
+    table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid #DED9CB;text-align:left}
+    @media(max-width:800px){.grid-4{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div id="root" class="wrap"></div>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

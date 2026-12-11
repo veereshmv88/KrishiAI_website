@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="kn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ಕೃಷಿAI (KrishiAI) — ಕರ್ನಾಟಕದ ರೈತರ ನೇರ ಮಾರುಕಟ್ಟೆ ಮತ್ತು ಕೃಷಿ ಸೇವಾ ವೇದಿಕೆ</title>
+  <meta name="description" content="ಕರ್ನಾಟಕದ ಎಲ್ಲಾ 31 ಜಿಲ್ಲೆಗಳ ರೈತರು ಮತ್ತು ಖರೀದಿದಾರರನ್ನು ನೇರವಾಗಿ ಸಂಪರ್ಕಿಸುವ ಹಿರಿಯ-ಸ್ನೇಹಿ ಕೃಷಿAI SaaS ವೇದಿಕೆ." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Kannada:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+</head>
+<body class="senior-large">
+  <!-- Public SaaS Landing & Authentication Experience -->
+  <div id="auth-screen" class="auth-screen">
+    <header class="auth-header">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 38 38" fill="none" width="38" height="38">
+            <rect width="38" height="38" rx="10" fill="#163A2B"/>
+            <path d="M19 7C12.5 10.5 10 16.5 11.5 23.5C16.2 22.8 20.8 20 24.2 15.2C23 20 19.6 24.8 14 28.2C20.2 28.8 26.5 25.5 27.8 18C28.5 13.2 24.5 9.2 19 7Z" fill="#D8F3DC"/>
+          </svg>
+        </span>
+        <div>
+          <span class="brand-name">ಕೃಷಿAI • KrishiAI</span>
+          <span class="brand-sub" data-i18n="brand_sub">ಕರ್ನಾಟಕ ರೈತ ಸೇವಾ ವೇದಿಕೆ</span>
+        </div>
+      </div>
+
+      <div class="auth-header-actions">
+        <div class="font-size-toggle" role="group" aria-label="Text Size">
+          <button type="button" class="size-btn" data-size="normal" aria-label="Normal text">A</button>
+          <button type="button" class="size-btn active" data-size="large" aria-label="Large text">A+</button>
+          <button type="button" class="size-btn" data-size="xlarge" aria-label="Extra large text">A++</button>
+        </div>
+        <button type="button" class="icon-btn" id="btn-auth-contrast" aria-label="Toggle high contrast mode" title="High Contrast">
+          <i data-lucide="contrast"></i>
+        </button>
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button type="button" class="lang-btn active" data-lang="kn">ಕನ್ನಡ</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-auth-help">
+          <i data-lucide="help-circle"></i>
+          <span data-i18n="help_btn">ಸಹಾಯ</span>
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-auth-config">
+          <i data-lucide="settings"></i>
+          <span data-i18n="api_setup">API &amp; Firebase</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="auth-grid">
+      <section class="auth-hero">
+        <div class="swiss-tag" data-i18n="hero_tag">ಕರ್ನಾಟಕದ 31 ಜಿಲ್ಲೆಗಳು • ನೇರ ರೈತ ಮಾರುಕಟ್ಟೆ • ನೈಜ ಮಾಹಿತಿ</div>
+        <h1 class="hero-title" data-i18n="hero_title">ರೈತರಿಗೆ ಸುಲಭ, ನಂಬಿಕಸ್ತ ಮತ್ತು ನೇರ ಕೃಷಿ ವ್ಯಾಪಾರ ವೇದಿಕೆ.</h1>
+        <p class="hero-desc" data-i18n="hero_desc">
+          ಮಧ್ಯವರ್ತಿಗಳಿಲ್ಲದೆ ನಿಮ್ಮ ಬೆಳೆಯನ್ನು ನೇರವಾಗಿ ಖರೀದಿದಾರರಿಗೆ ಮಾರಾಟ ಮಾಡಿ. ಅಧಿಕೃತ Agmarknet APMC ದರಗಳು, AI ಬೆಳೆ ರೋಗ ತಪಾಸಣೆ, ಭೂಮಿ RTC ಮಾಹಿತಿ ಮತ್ತು ಕನ್ನಡ ಧ್ವನಿ ಸಹಾಯವನ್ನು ಒಂದೇ ಕಡೆ ಪಡೆಯಿರಿ.
+        </p>
+
+        <div id="landing-visual-strip" class="landing-visual-strip"></div>
+
+        <div class="hero-pillars">
+          <div class="pillar-card">
+            <div class="pillar-icon"><i data-lucide="accessibility"></i></div>
+            <div>
+              <strong data-i18n="pillar_1_title">ರೈತ ಸ್ನೇಹಿ ಮತ್ತು ಹಿರಿಯರಿಗೆ ಸುಲಭ</strong>
+              <p class="muted" data-i18n="pillar_1_desc">ದೊಡ್ಡ ಅಕ್ಷರಗಳು (A+/A++), ಹೈ ಕಾಂಟ್ರಾಸ್ಟ್, ಕನ್ನಡ ಆದ್ಯತೆ ಮತ್ತು ಧ್ವನಿ ಓದುವ ಸೌಲಭ್ಯ.</p>
+            </div>
+          </div>
+          <div class="pillar-card">
+            <div class="pillar-icon"><i data-lucide="trending-up"></i></div>
+            <div>
+              <strong data-i18n="pillar_2_title">ಕೇವಲ ನೈಜ ಮಾರುಕಟ್ಟೆ ಮಾಹಿತಿ</strong>
+              <p class="muted" data-i18n="pillar_2_desc">ನಕಲಿ ದರಗಳಿಲ್ಲ — data.gov.in APMC ಮತ್ತು ಬಳಕೆದಾರರ ನೈಜ ಪಟ್ಟಿಗಳು ಮಾತ್ರ.</p>
+            </div>
+          </div>
+          <div class="pillar-card">
+            <div class="pillar-icon"><i data-lucide="shield-check"></i></div>
+            <div>
+              <strong data-i18n="pillar_3_title">ಸುರಕ್ಷಿತ ನೇರ ಸಂಪರ್ಕ</strong>
+              <p class="muted" data-i18n="pillar_3_desc">ರೈತರು ಆರ್ಡರ್ ಸ್ವೀಕರಿಸಿದ ನಂತರ ಮಾತ್ರ ಫೋನ್ ಸಂಖ್ಯೆ ಹಂಚಿಕೆಯಾಗುತ್ತದೆ.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="auth-card-wrap">
+        <div class="auth-card">
+          <div class="auth-tabs auth-tabs-3" role="tablist">
+            <button type="button" class="auth-tab active" data-auth-tab="login" data-i18n="sign_in">ಲಾಗಿನ್</button>
+            <button type="button" class="auth-tab" data-auth-tab="register_farmer" data-i18n="reg_farmer_tab">ರೈತ ನೋಂದಣಿ</button>
+            <button type="button" class="auth-tab" data-auth-tab="register_buyer" data-i18n="reg_buyer_tab">ಖರೀದಿದಾರ ನೋಂದಣಿ</button>
+          </div>
+
+          <form id="login-form" class="auth-form">
+            <div class="form-group">
+              <label for="login-email" data-i18n="email_label">ಇಮೇಲ್ ವಿಳಾಸ</label>
+              <input type="email" id="login-email" required placeholder="name@example.com" />
+            </div>
+            <div class="form-group">
+              <label for="login-password" data-i18n="password_label">ಪಾಸ್‌ವರ್ಡ್</label>
+              <input type="password" id="login-password" required placeholder="••••••••" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" data-i18n="sign_in">ಲಾಗಿನ್ ಆಗಿ</button>
+            <p class="form-hint" id="auth-mode-hint"></p>
+          </form>
+
+          <form id="register-form" class="auth-form hidden">
+            <div class="reg-role-banner" id="reg-role-banner"></div>
+            <input type="hidden" id="reg-role" value="farmer" />
+            <div class="form-row">
+              <div class="form-group">
+                <label for="reg-name" data-i18n="full_name">ಪೂರ್ಣ ಹೆಸರು</label>
+                <input type="text" id="reg-name" required placeholder="ರಮೇಶ್ ಗೌಡ / Ramesh" />
+              </div>
+              <div class="form-group" id="reg-extra-wrap">
+                <label for="reg-org" id="reg-org-label" data-i18n="farm_village_label">ಗ್ರಾಮ / ತೋಟದ ಹೆಸರು</label>
+                <input type="text" id="reg-org" placeholder="e.g. Maddur Farm / Kaveri Agro" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="reg-district" data-i18n="district_label">ಜಿಲ್ಲೆ (ಕರ್ನಾಟಕ)</label>
+                <select id="reg-district" required></select>
+              </div>
+              <div class="form-group">
+                <label for="reg-taluk" data-i18n="taluk_label">ತಾಲೂಕು</label>
+                <select id="reg-taluk" required></select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="reg-phone" data-i18n="phone_label">ಮೊಬೈಲ್ ಸಂಖ್ಯೆ</label>
+                <input type="tel" id="reg-phone" required pattern="[0-9+\-\s]{10,15}" placeholder="+91 98450 12345" />
+              </div>
+              <div class="form-group">
+                <label for="reg-email" data-i18n="email_label">ಇಮೇಲ್ ವಿಳಾಸ</label>
+                <input type="email" id="reg-email" required placeholder="you@example.com" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="reg-password" data-i18n="password_label">ಪಾಸ್‌ವರ್ಡ್</label>
+              <input type="password" id="reg-password" required minlength="6" placeholder="ಕನಿಷ್ಠ 6 ಅಕ್ಷರಗಳು / Min 6 chars" />
+            </div>
+            <div class="form-group" style="display:flex;align-items:center;gap:8px">
+              <input type="checkbox" id="reg-is-admin" style="width:auto;min-height:auto" />
+              <label for="reg-is-admin" style="margin:0;font-weight:500" data-i18n="reg_admin_opt">ನಿರ್ವಾಹಕ (Admin) ಖಾತೆಯಾಗಿ ನೋಂದಾಯಿಸಿ (ಸ್ಥಳೀಯ ನಿರ್ವಹಣೆ)</label>
+            </div>
+            <p class="privacy-note" data-i18n="phone_privacy_note">ರೈತರು ಆರ್ಡರ್ ಸ್ವೀಕರಿಸಿದ ನಂತರ ಮಾತ್ರ ನಿಮ್ಮ ಫೋನ್ ಸಂಖ್ಯೆ ಕಾಣಿಸುತ್ತದೆ.</p>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" data-i18n="create_account">ಖಾತೆ ರಚಿಸಿ</button>
+          </form>
+
+          <div class="auth-footer-links">
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-auth-terms" data-i18n="terms_privacy">ನಿಯಮಗಳು ಮತ್ತು ಗೌಪ್ಯತೆ (Terms &amp; Privacy)</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Authenticated SaaS Application Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-header">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 34 34" fill="none" width="32" height="32">
+              <rect width="34" height="34" rx="9" fill="#163A2B"/>
+              <path d="M17 6C11 9.5 8.8 15 10.2 21.2C14.4 20.6 18.6 18 21.8 13.8C20.6 18 17.6 22.4 12.6 25.5C18.2 26 23.8 23 25.2 16.4C25.8 12.2 22.2 8.4 17 6Z" fill="#D8F3DC"/>
+            </svg>
+          </span>
+          <div>
+            <span class="brand-name">ಕೃಷಿAI • KrishiAI</span>
+            <span class="brand-sub" id="sidebar-role-subtitle">ಕರ್ನಾಟಕ</span>
+          </div>
+        </div>
+        <button type="button" class="icon-btn mobile-only" id="btn-close-sidebar" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <nav id="sidebar-nav" class="sidebar-nav"></nav>
+
+      <div class="sidebar-footer">
+        <div class="connection-badge" id="connection-status-badge">
+          <span class="status-dot"></span>
+          <span id="connection-status-text">Local Mode</span>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm btn-block" id="btn-open-config">
+          <i data-lucide="settings"></i>
+          <span data-i18n="api_setup">API &amp; Firebase</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop hidden" id="sidebar-backdrop"></div>
+
+    <div class="workspace-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn mobile-only" id="btn-open-sidebar" aria-label="Open navigation">
+            <i data-lucide="menu"></i>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-go-home">
+            <i data-lucide="home"></i>
+            <span data-i18n="home_btn">ಮುಖಪುಟ</span>
+          </button>
+          <div>
+            <h2 id="page-title" class="page-title">ಕೃಷಿAI</h2>
+            <p id="page-subtitle" class="page-subtitle"></p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-help-shortcut" aria-label="Help Centre">
+            <i data-lucide="help-circle"></i>
+            <span data-i18n="help_btn">ಸಹಾಯ</span>
+          </button>
+
+          <button type="button" class="btn btn-outline btn-sm" id="btn-read-page" aria-label="Listen to page summary">
+            <i data-lucide="volume-2"></i>
+            <span data-i18n="listen_page">ಕೇಳಿ</span>
+          </button>
+
+          <div class="font-size-toggle" role="group" aria-label="Text Size">
+            <button type="button" class="size-btn" data-size="normal" aria-label="Normal text">A</button>
+            <button type="button" class="size-btn active" data-size="large" aria-label="Large text">A+</button>
+            <button type="button" class="size-btn" data-size="xlarge" aria-label="Extra large text">A++</button>
+          </div>
+
+          <button type="button" class="icon-btn" id="btn-toggle-contrast" aria-label="Toggle high contrast" title="High Contrast">
+            <i data-lucide="contrast"></i>
+          </button>
+
+          <span class="network-pill" id="network-pill">Online</span>
+
+          <div class="lang-toggle" role="group" aria-label="Language switch">
+            <button type="button" class="lang-btn active" data-lang="kn">ಕನ್ನಡ</button>
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+          </div>
+
+          <button type="button" class="icon-btn badge-wrap" id="btn-notifications" aria-label="Notifications" title="Notifications">
+            <i data-lucide="bell"></i>
+            <span class="badge-count hidden" id="notif-badge">0</span>
+          </button>
+
+          <button type="button" class="icon-btn badge-wrap" id="btn-chat-shortcut" aria-label="Messages" title="Messages">
+            <i data-lucide="message-square"></i>
+            <span class="badge-count hidden" id="unread-chat-badge">0</span>
+          </button>
+
+          <div class="user-chip" id="user-chip">
+            <button type="button" class="user-profile-btn" id="btn-open-profile" aria-label="Account profile and settings">
+              <div class="user-avatar" id="user-avatar">ಕ</div>
+              <div class="user-meta">
+                <span class="user-name" id="user-display-name">User</span>
+                <span class="user-role-tag" id="user-role-badge">Farmer</span>
+              </div>
+            </button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-logout" data-i18n="logout">ನಿರ್ಗಮಿಸಿ</button>
+          </div>
+        </div>
+      </header>
+
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Modal & Toast Portals -->
+  <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

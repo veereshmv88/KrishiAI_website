@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+.env
+backend/.env
+farmer-app/.env
+buyer-app/.env
+admin-app/.env
+backend/uploads/
+*.log
+.DS_Store
