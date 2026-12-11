@@ -40,6 +40,7 @@ export function createApp() {
       if (
         env.corsOrigins.includes(origin) ||
         origin.endsWith('.vercel.app') ||
+        origin.endsWith('.up.railway.app') ||
         origin.endsWith('.web.app') ||
         origin.endsWith('.firebaseapp.com') ||
         origin.startsWith('http://localhost:') ||
@@ -120,6 +121,10 @@ export function createApp() {
   app.use('/api/v1/logistics', logisticsRouter);
   app.use('/api/v1/kyc', kycRouter);
   app.use('/api/v1/traceability', traceabilityRouter);
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'API route not found' });
+  });
 
   app.use(errorHandler);
   return app;

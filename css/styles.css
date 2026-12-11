@@ -1319,7 +1319,7 @@ tr:hover td { background: var(--bg-canvas); }
     border-color: var(--ink-primary);
   }
 
-  .main-content { padding: 16px 16px 96px; }
+  .main-content { padding: 16px 16px 112px; }
   .card { padding: 16px; border-radius: var(--radius-md); }
   .card + .card { margin-top: 16px; }
   .app-welcome-banner { padding: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }

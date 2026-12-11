@@ -9,9 +9,9 @@ if (!process.env.VERCEL) {
   const server = http.createServer(app);
   initSocketServer(server);
 
-  server.listen(env.port, () => {
-    console.log(`KrishiAI Central Backend listening on http://localhost:${env.port}/api/v1`);
-    console.log(`Swagger API Docs available at http://localhost:${env.port}/api/docs`);
+  server.listen(env.port, '0.0.0.0', () => {
+    console.log(`KrishiAI Central Backend listening on http://0.0.0.0:${env.port}/api/v1`);
+    console.log(`Swagger API Docs available at http://0.0.0.0:${env.port}/api/docs`);
   });
 }
 
